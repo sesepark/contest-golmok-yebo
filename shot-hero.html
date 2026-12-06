@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>골목예보 — 경기가 끝나기 전, 골목 사장님께 오늘 밤 손님을 알려 드립니다</title>
+<meta name="description" content="서울 열린데이터(실시간 도시데이터·문화행사 정보·생활인구)로 행사 뒤 골목 밤 손님을 예보하는 시연 웹. 2026 서울 야간경제 활성화 해커톤 출품.">
+<link rel="stylesheet" href="app.css">
+<script>window.GY_PRESET={view:"owner",day:"game",ext:true};</script>
+
+</head>
+<body>
+<header class="top">
+  <div>
+    <div class="brand"><span class="dot"></span>골목예보<small>팀 한시간더 · 시연</small></div>
+    <p class="tagline">경기가 끝나기 전에, 골목 사장님께 오늘 밤 손님을 알려 드립니다.</p>
+  </div>
+  <div class="days" id="days"></div>
+</header>
+<nav class="tabs">
+  <button data-view="owner">① 사장님</button>
+  <button data-view="map">② 시민 지도</button>
+  <button data-view="ops">③ 운영 현황</button>
+</nav>
+<main class="wrap">
+  <section class="panel" id="p-owner">
+    <div class="panel-head" id="head-owner">① 사장님 화면 — 오후 4시 알림</div>
+    <div class="card push" id="push"></div>
+    <div class="card" id="card-chart">
+      <div class="rec" style="font-size:13px;font-weight:600;color:#5d6470" id="eventline"></div>
+      <div class="chart" id="chart"></div>
+      <div class="legend"><span><i style="background:#9AA0A6"></i>평소(같은 요일)</span><span><i style="background:#14213D"></i>오늘 예보</span><span><i style="background:#FCA311"></i>연장 추천 시간</span><span class="demo-badge">시연값</span></div>
+    <div class="chart-src" style="font-size:11px;color:#8a909a;margin-top:4px">출처: 서울시 실시간 도시데이터·생활인구 (시연값)</div>
+    </div>
+    <div class="card" id="card-decide">
+      <p class="rec" id="rec"></p>
+      <div class="times" id="times"></div>
+      <div class="choose"><button class="btn go" id="go">오늘 1시간 더 열기</button><button class="btn no" id="no">평소대로</button></div>
+      <div class="ok" id="ok"></div>
+    </div>
+    <div class="card" id="card-result"><div class="panel-head" style="margin:0 0 6px">다음 날 결과 카드</div><div class="result" id="yday"></div></div>
+  </section>
+
+  <section class="panel" id="p-map">
+    <div class="panel-head">② 시민 지도 — 행사 종료 직후</div>
+    <div class="card">
+      <div class="map-top" id="maptitle"></div>
+      <div id="mapsvg"></div>
+      <div class="train" id="train"></div>
+    </div>
+    <div class="card">
+      <div class="map-top"><h3 style="font-size:14px">지금 열려 있는 가게</h3><span id="opencount"></span></div>
+      <ul class="list" id="openlist"></ul>
+    </div>
+  </section>
+
+  <section class="panel" id="p-ops">
+    <div class="panel-head">③ 운영 현황 — 구청·상인회</div>
+    <div class="kpis" id="kpis"></div>
+    <div class="card" style="margin-top:12px">
+      <div class="panel-head" style="margin:0 0 4px">예보 공식</div>
+      <p style="margin:0;font-size:13px;line-height:1.55">서울시가 내놓는 <b>12시간 예측인구</b> + <b>행사 종료 보정</b>(관람 인원 × 골목 유입률) ÷ 같은 요일 <b>평소 인구</b> → 1.5배 이상이면 “1시간 더” 추천</p>
+      <p style="margin:6px 0 0;font-size:12px;color:#5d6470" id="places"></p>
+    </div>
+    <div class="card"><div class="panel-head" style="margin:0 0 4px">쓰는 데이터</div><div class="src" id="src"></div></div>
+  </section>
+</main>
+<p class="foot">이 시연의 인구·결제·막차 숫자와 가게 이름은 모두 <b>시연값</b>입니다. 실제 서비스는 서울 실시간 도시데이터(잠실새내역·잠실종합운동장·창동 신경제 중심지) API와 서울 열린데이터광장 파일을 씁니다. 출처: 서울 열린데이터광장(data.seoul.go.kr), 생활인구 서울특별시·KT. 지도는 위치를 단순화한 도식입니다.</p>
+<script src="echarts.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
