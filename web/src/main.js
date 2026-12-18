@@ -99,7 +99,7 @@ function cardHTML(d, S, wishCount) {
     <h3>${d.name}</h3>
     <div class="meta">${d.gu} ${d.dong} · ${d.type}${d.gapRank ? ` · 빈칸 ${d.gapRank}위` : ""}</div>
     <div class="big">
-      <div><span>밤 9~12시 매출 비중</span><b>${pct(d.sShare[NIGHT], 1)}</b></div>
+      <div><span>밤 9시~자정 매출 비중</span><b>${pct(d.sShare[NIGHT], 1)}</b></div>
       <div><span>같은 시간 유동인구 비중</span><b class="c-people">${pct(d.fShare[NIGHT], 1)}</b></div>
       <div><span>연 매출 (2025)</span><b>${won(d.sales)}</b></div>
       <div class="sleep"><span>잠자는 밤 매출</span><b>${d.sleep > 0 ? won(d.sleep) : "0"}</b></div>
@@ -139,7 +139,7 @@ function buildStory(D) {
   const ys = D.trend.years, W = 520, H = 170, bw = W / ys.length, mx = Math.max(...ys.map((v) => v.share[NIGHT]));
   const peak = ys.reduce((a, b) => (b.share[NIGHT] > a.share[NIGHT] ? b : a)), lastY = ys[ys.length - 1];
   $("trend").innerHTML = `
-    <h4>돌아오던 밤이 ${lastY.year - peak.year}년째 식고 있습니다</h4>
+    <h4>밤 매출 비중이 ${lastY.year - peak.year}년째 줄고 있습니다</h4>
     <p>서울 상권의 밤 9시~자정 매출 비중. ${peak.year}년 ${pct(peak.share[NIGHT], 1)}까지 올랐다가 ${lastY.year}년 ${pct(lastY.share[NIGHT], 1)}로 내려왔습니다.</p>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="연도별 밤 매출 비중">
       ${ys.map((v, i) => { const hgt = (v.share[NIGHT] / mx) * (H - 54); const on = v.year === peak.year; return `<rect x="${i * bw + bw * 0.2}" y="${H - 26 - hgt}" width="${bw * 0.6}" height="${hgt}" rx="8" fill="${on ? "#2855f3" : "#e8efff"}"/><text x="${i * bw + bw / 2}" y="${H - 34 - hgt}" text-anchor="middle" font-size="15" font-weight="900" fill="${on ? "#2855f3" : "#20242b"}" letter-spacing="-0.5">${(v.share[NIGHT] * 100).toFixed(1)}%</text><text x="${i * bw + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="12" font-weight="700" fill="#69717f">${v.year}</text>`; }).join("")}
@@ -152,7 +152,7 @@ function buildStory(D) {
   const li = (d, i) => `<li data-id="${d.id}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${won(d.sleepFood)}<small>잠자는 밤 매출</small></span></li>`;
   const moonLi = D.moon.sites.map((m) => { const d = D.byId.get(m.district); return `<li class="m" data-id="${d.id}"><span class="n">☾</span><span><b>${m.name}</b><small>${m.gu}${m.match === "추정" ? " · 가장 가까운 상권 기준" : ""}${m.pilot ? ` · 시범 매출 ${m.pilot}` : ""}</small></span><span class="v">${pct(d.sShare[NIGHT], 1)}<small>밤 9시 이후 매출</small></span></li>`; }).join("");
   $("pickBody").innerHTML = `
-    <h4 class="sub">2기 후보 10곳 · 저녁엔 붐비고 밤엔 비는 외식 골목</h4>
+    <h4 class="sub">2기 후보 10곳 · 밤에도 사람은 남는데 외식 매출이 적은 골목</h4>
     <ol class="rank reveal">${D.gaps.slice(0, 10).map(li).join("")}</ol>
     <h4 class="sub">1기 달빛야장 6곳</h4>
     <ol class="rank reveal">${moonLi}</ol>
@@ -477,22 +477,24 @@ async function main() {
   // 한 골목: 나노 바나나 그림을 나눈 레이어. 스크롤에 따라 가게 불이 띠마다 꺼지고, 사람 레이어는 깊이가 달라 따로 움직인다
   const alleyEl = $("alley"), lightsEl = $("alleyLights"), alleyView = $("alleyView");
   let bands = [];
-  fetch(`${import.meta.env.BASE_URL}art/layers.json`).then((r) => r.json()).then((L) => {
-    bands = L.bands.map((b) => { const im = new Image(); im.src = `${import.meta.env.BASE_URL}art/${b.src}`; im.alt = ""; Object.assign(im.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }); lightsEl.appendChild(im); return { ...b, el: im }; });
+  fetch(`${import.meta.env.BASE_URL}art2/layers.json`).then((r) => r.json()).then((L) => {
+    bands = L.bands.map((b) => { const im = new Image(); im.src = `${import.meta.env.BASE_URL}art2/${b.src}`; im.alt = ""; Object.assign(im.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }); lightsEl.appendChild(im); return { ...b, el: im }; });
     alleyAt(0);
   }).catch(() => {});
   let alleyK = -1;
   function alleyAt(k) {
     if (Math.abs(k - alleyK) < 0.002) return; alleyK = k;
-    let on = 2;
-    for (const b of bands) { const t0 = 0.12 + 0.68 * b.off, o = 1 - clamp((k - t0) / 0.07, 0, 1); b.el.style.opacity = o.toFixed(3); if (o > 0.5) on++; }
+    let lit = 0;
+    for (const b of bands) { const t0 = 0.12 + 0.68 * b.off, o = 1 - clamp((k - t0) / 0.07, 0, 1); b.el.style.opacity = o.toFixed(3); lit += o; }
+    const on = bands.length ? lit / bands.length : 1, open = Math.round(2 + 8 * on);
+    if ($("alleyOpen").textContent !== String(open)) setRoll($("alleyOpen"), String(open));
     const mins = Math.round((20 + 3 * k) * 6) * 10, hh = Math.floor(mins / 60) % 24;
     $("alleyTime").textContent = `${String(hh).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
     setRoll($("alleyWord"), hh >= 21 ? "밤" : "저녁");
-    const cap = k < 0.2 ? "저녁 8시. 골목의 가게마다 불이 켜져 있습니다." : k < 0.75 ? `밤 ${hh > 12 ? hh - 12 : hh}시. 셔터가 하나씩 내려갑니다.` : "밤 11시. 사람은 그대로인데 불 켜진 가게는 두 곳뿐입니다.";
+    const cap = k < 0.2 ? "저녁 8시. 골목의 가게마다 불이 켜져 있습니다." : k < 0.75 ? `${hh >= 21 ? "밤" : "저녁"} ${hh > 12 ? hh - 12 : hh}시. 셔터가 하나씩 내려갑니다.` : "밤 11시. 사람은 그대로인데 불 켜진 가게는 두 곳뿐입니다.";
     if ($("alleyCap").textContent !== cap) $("alleyCap").textContent = cap;
     alleyView.style.setProperty("--k", k.toFixed(3));
-    alleyView.style.setProperty("--on", ((on - 2) / Math.max(1, bands.length)).toFixed(3));
+    alleyView.style.setProperty("--on", on.toFixed(3));
   }
   const alleyProgress = () => { const r = alleyEl.getBoundingClientRect(), vh = innerHeight; return clamp((vh * 0.3 - r.top) / Math.max(1, r.height - vh * 0.9), 0, 1); };
   addEventListener("scroll", () => { const r = alleyEl.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) alleyAt(alleyProgress()); }, { passive: true });

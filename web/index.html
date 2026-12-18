@@ -72,7 +72,7 @@
 
       <div class="story">
         <section class="chapter hero" id="hero" data-mode="night">
-          <p class="eyebrow">골목예보 · Night gap forecast</p>
+          <p class="eyebrow">골목예보 · 서울 밤 영업 예보</p>
           <h1>밤 9시,<br />가게 불은<br />사람보다 <em>먼저</em> 꺼집니다</h1>
           <p class="lead">골목예보는 오늘 밤 골목에 사람이 얼마나 남을지 <b>오후 4시</b>에 사장님께 알려 드립니다. 사장님이 <b>한 시간 더</b> 열기로 하면 그 가게가 시민 지도에 켜집니다. 어디서 시작할지는 서울 상권 <b id="nDistricts">1,577</b>곳의 5년 치 매출과 유동인구로 찾은 <b>밤의 빈칸</b>이 알려 줍니다.</p>
           <div class="actions">
@@ -84,21 +84,23 @@
 
         <section class="chapter alleych" id="alley" data-mode="night" data-scrub="20,23">
           <div class="alley-pin">
-            <p class="eyebrow">One alley, 8 pm → 11 pm</p>
+            <p class="eyebrow">한 골목의 저녁 8시 → 밤 11시 · 예시 장면</p>
             <figure class="alley glass light" id="alleyFig">
               <div class="alley-view" id="alleyView">
-                <img class="plate" src="./art/plate.webp" alt="" />
-                <div class="lights" id="alleyLights"></div>
-                <img class="people" src="./art/people.webp" alt="" />
-                <div class="alley-clock glass"><b id="alleyTime">20:00</b><span id="alleyWord">저녁</span></div>
+                <div class="alley-stage">
+                  <img class="plate" src="./art2/base.webp" alt="성수동 골목 한 블록을 위에서 내려다본 입체 그림. 밤 11시라 가게 대부분이 셔터를 내렸다." />
+                  <div class="lights" id="alleyLights"></div>
+                </div>
+                <div class="alley-clock glass light"><b id="alleyTime">20:00</b><span id="alleyWord">저녁</span></div>
+                <div class="alley-count glass light"><span>문 연 가게</span><b id="alleyOpen">10</b><em>/ 10</em></div>
               </div>
-              <figcaption><b id="alleyCap">저녁 8시. 골목의 가게마다 불이 켜져 있습니다.</b><small>스크롤을 내리면 시간이 갑니다. 그림은 Google Gemini(Nano Banana)로 만든 장면을 레이어로 나눈 것입니다.</small></figcaption>
+              <figcaption><b id="alleyCap">저녁 8시. 골목의 가게마다 불이 켜져 있습니다.</b><small>스크롤을 내리면 시간이 갑니다. 그림은 Google Gemini(Nano Banana)로 밤 8시와 11시 두 장면을 만든 뒤, 가게 불빛을 하나씩 떼어 낸 것입니다.</small></figcaption>
             </figure>
           </div>
         </section>
 
         <section class="chapter" id="gap" data-mode="night" data-scrub="21,24">
-          <p class="eyebrow">The gap</p>
+          <p class="eyebrow">서울 상권 1,577곳 분석</p>
           <h2>사람은 <span class="c-people" id="hKeepF">94%</span> 남고,<br />매출은 <span class="c-sales" id="hKeepS">39%</span> 남습니다</h2>
           <p class="lead">저녁(17~21시) 한 시간의 양을 100으로 놓겠습니다. 밤 9시부터 자정까지 서울 상권의 거리에는 사람이 거의 그대로 남는데, 가게 매출은 절반 아래로 떨어집니다. 이 차이가 큰 골목을 <b>밤의 빈칸</b>이라고 부릅니다. 스크롤을 내리면 왼쪽 지도의 시계도 밤으로 갑니다.</p>
           <div class="stats" id="stats"></div>
@@ -106,42 +108,42 @@
         </section>
 
         <section class="chapter" id="seongsu" data-mode="seongsu">
-          <p class="eyebrow">Live in Seongsu</p>
+          <p class="eyebrow">대회장 앞 성수, 실시간</p>
           <h2 id="seongsuTitle">오늘 밤 성수</h2>
           <p class="lead">대회장이 있는 성수의 오늘 밤입니다. 서울시 실시간 도시데이터를 5분마다 받아 <b class="c-people">거리의 사람</b>과 <b class="c-sales">카드 결제</b>가 저녁(17~20시) 평균에 비해 얼마나 남는지 기록합니다. 점선은 서울시의 인구 예보입니다.</p>
           <div id="seongsuBody"><div class="panel">기록을 불러오는 중…</div></div>
         </section>
 
         <section class="chapter" id="owner" data-mode="owner">
-          <p class="eyebrow">For shop owners</p>
+          <p class="eyebrow">사장님 화면</p>
           <h2>오후 4시,<br />사장님께 오늘 밤<br />예보가 갑니다</h2>
           <p class="lead">오늘 밤 몇 시에 사람이 얼마나 남는지, 근처 공연과 행사는 몇 시에 끝나는지 알려 드립니다. 사장님이 마감 시각을 골라 누르면 그 골목이 아래 <b>시민 지도</b>에 바로 켜집니다. 직접 눌러 보세요.</p>
           <div id="ownerBody"></div>
         </section>
 
         <section class="chapter" id="late" data-mode="late">
-          <p class="eyebrow">For citizens</p>
+          <p class="eyebrow">시민 화면</p>
           <h2>오늘 늦게까지<br />여는 골목</h2>
-          <p class="lead">사장님이 누른 골목이 이 지도에 켜집니다. 공연이나 경기가 끝나고 나온 사람은 이 지도를 보고 문 연 골목으로 갑니다. 문 닫힌 골목 앞에서 돌아선 적이 있다면, 지도에서 그 골목을 눌러 <b>여기 열어줘</b>를 남겨 주세요. 모인 표는 다음 날 그 골목 사장님 예보에 함께 실립니다.</p>
+          <p class="lead">사장님이 누른 골목이 이 지도에 켜집니다. 공연이나 경기가 끝나고 나온 사람은 이 지도를 보고 문 연 골목으로 갑니다. 문 닫힌 골목 앞에서 돌아선 적이 있다면, 지도에서 그 골목을 눌러 <b>여기 열어줘</b>를 남겨 주세요. 모인 표는 다음 날 그 골목 사장님 예보에 함께 보여 드립니다.</p>
           <div id="lateBody"></div>
         </section>
 
         <section class="chapter" id="pick" data-mode="pick">
-          <p class="eyebrow">Next moonlight markets</p>
+          <p class="eyebrow">달빛야장 2기 후보</p>
           <h2>달빛야장 2기는<br />밤의 빈칸에서</h2>
           <p class="lead" id="pickLead"></p>
           <div id="pickBody"></div>
         </section>
 
         <section class="chapter" id="biz" data-mode="biz">
-          <p class="eyebrow">Business</p>
+          <p class="eyebrow">요금과 제휴</p>
           <h2>누가 쓰고,<br />누가 비용을 내나</h2>
-          <p class="lead">사장님은 무료로 씁니다. 비용은 골목의 밤을 키워야 하는 쪽이 냅니다.</p>
+          <p class="lead">오늘 밤 예보와 ‘한 시간 더 열기’는 사장님께 무료입니다. 비용은 골목의 밤 매출이 늘어야 이득인 구청·서울시와 구단·공연장·카드사가 냅니다.</p>
           <div class="biz" id="bizBody"></div>
         </section>
 
         <section class="chapter" id="proof" data-mode="night">
-          <p class="eyebrow">Evidence</p>
+          <p class="eyebrow">자료와 계산 방법</p>
           <h2>근거와 한계</h2>
           <div id="proofBody"></div>
         </section>
