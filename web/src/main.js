@@ -74,10 +74,10 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const MOCK = new URLSearchParams(location.search).get("mock") === "1";
 // 앱 화면의 지도는 지금 한국 시각을 따른다(아침 6시 ~ 다음 날 새벽 6시 축)
 const realH = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600; };
-// 시연(?mock=1): 낮 6~18시에 열면 12시간 뒤(저녁 6시~새벽 6시)로 돌려 밤 화면을 보여 준다. ?t=21.5 처럼 주면 그 시각부터 흐른다
-const T_SHIFT = (() => { if (!MOCK) return 0; const t = parseFloat(new URLSearchParams(location.search).get("t")); return t >= 6 && t <= 30 ? t - realH() : null; })();
-const shifted = () => MOCK && (T_SHIFT !== null ? T_SHIFT !== 0 : realH() >= 6 && realH() < 18);
-const nowH = () => { let x = realH(); if (MOCK) x += T_SHIFT !== null ? T_SHIFT : x >= 6 && x < 18 ? 12 : 0; x = (((x - 6) % 24) + 24) % 24 + 6; return x; };
+// 시연(?mock=1): 언제 열어도 오늘 밤 9~10시 사이 시각으로 맞춰 밤 화면을 보여 주고, 그 뒤로는 실제 시간만큼 흐른다. ?t=21.5 처럼 주면 그 시각부터 흐른다
+const T_SHIFT = (() => { if (!MOCK) return 0; const t = parseFloat(new URLSearchParams(location.search).get("t")), r = realH(); if (t >= 6 && t <= 30) return t - r; return 21 + ((r % 1) + 1) % 1 - r; })();
+const shifted = () => MOCK && Math.abs(T_SHIFT) > 0.01;
+const nowH = () => { let x = realH() + T_SHIFT; x = (((x - 6) % 24) + 24) % 24 + 6; return x; };
 const MS = localStorage;
 if (MOCK && new URLSearchParams(location.search).get("reset") === "1") ["gy-mock2", "gy-resv-mock2", "gy-cpn", "gy-want", "gy-board"].forEach((k) => MS.removeItem(k));
 // 토스 미니앱(앱인토스) 빌드: npm run build:toss. 시민 앱으로 바로 연다
@@ -88,7 +88,7 @@ if (APP) {
   document.documentElement.classList.add("app", `app-${APP}`);
   const bar = document.getElementById("appbar"); bar.hidden = false;
   bar.querySelector(".apptabs")?.remove(); bar.querySelector(".appabout")?.remove();
-  const lg = bar.querySelector(".logo"); lg.removeAttribute("href"); lg.insertAdjacentHTML("beforeend", `<small class="appkind">${APP === "owner" ? "사장님" : ""}</small>`);
+  const lg = bar.querySelector(".logo"); lg.removeAttribute("href"); lg.insertAdjacentHTML("beforeend", `<small class="appkind">${APP === "owner" ? "사장님" : "시민"}</small>`);
   document.title = APP === "owner" ? "골목예보 · 사장님 앱" : "골목예보 · 시민 앱";
   document.getElementById("clockTime").textContent = ""; document.getElementById("clockBand").textContent = ""; document.getElementById("clockWord").textContent = "";
   const ch = document.getElementById(APP === "owner" ? "owner" : "late");

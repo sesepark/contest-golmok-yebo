@@ -13,7 +13,7 @@
 
 바로 해보기: [소개](https://sesepark.github.io/contest-golmok-yebo/) · [시민 앱](https://sesepark.github.io/contest-golmok-yebo/?app=citizen&mock=1) · [사장님 앱](https://sesepark.github.io/contest-golmok-yebo/?app=owner&mock=1) · [데모 영상(75초)](https://sesepark.github.io/contest-golmok-yebo/demo.mp4)
 
-`mock=1`은 이 기기에 저장되는 예시 데이터로 움직입니다. 같은 브라우저에서 두 앱을 열면 사장님이 연 것이 시민 지도에 바로 반영됩니다. 낮(오전 6시~오후 6시)에 열면 12시간 뒤 밤 시각으로 돌려 보여 주고, 화면에 "시연 시각"이라고 표시합니다. `t=21.5`처럼 시각을 정할 수도 있습니다.
+`mock=1`은 이 기기에 저장되는 예시 데이터로 움직입니다. 같은 브라우저에서 두 앱을 열면 사장님이 연 것이 시민 지도에 바로 반영됩니다. 언제 열어도 오늘 밤 9시~10시 사이 시각으로 맞춰 보여 주고, 실제 시각과 다르면 화면에 "시연 시각"이라고 표시합니다. `t=21.5`처럼 시각을 정할 수도 있습니다.
 
 ## 프로젝트 개요
 
