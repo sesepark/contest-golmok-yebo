@@ -148,7 +148,7 @@ function buildStory(D) {
 
   // 달빛야장 2기 후보
   const avg = S.salesShare[NIGHT];
-  $("pickLead").innerHTML = `1기 6곳은 대부분 이미 밤이 밝은 골목이었고, 시범 운영에서 매출이 최대 32% 늘었습니다(서울시, 2026-12-15). 효과는 확인됐습니다. 서울 상권의 밤 9시 이후 매출 비중은 평균 <b>${pct(avg, 1)}</b>입니다. 2기 10곳은 저녁엔 붐비는데 밤이면 비는 골목에서 고르자는 제안입니다.`;
+  $("pickLead").innerHTML = `1기 6곳은 대부분 이미 밤이 밝은 골목이었고, 시범 운영에서 매출이 최대 32% 늘었습니다(서울시, 2026-12-15). 서울 상권의 밤 9시 이후 매출 비중은 평균 <b>${pct(avg, 1)}</b>입니다. 2기 10곳은 저녁엔 붐비고 밤에도 사람이 남는데 문 연 가게가 적은 골목에서 고르자는 제안입니다.`;
   const li = (d, i) => `<li data-id="${d.id}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${won(d.sleepFood)}<small>잠자는 밤 매출</small></span></li>`;
   const moonLi = D.moon.sites.map((m) => { const d = D.byId.get(m.district); return `<li class="m" data-id="${d.id}"><span class="n">☾</span><span><b>${m.name}</b><small>${m.gu}${m.match === "추정" ? " · 가장 가까운 상권 기준" : ""}${m.pilot ? ` · 시범 매출 ${m.pilot}` : ""}</small></span><span class="v">${pct(d.sShare[NIGHT], 1)}<small>밤 9시 이후 매출</small></span></li>`; }).join("");
   $("pickBody").innerHTML = `
