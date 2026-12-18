@@ -958,3 +958,17 @@ html:not(.intro-show) .intro { display: none !important; }
 .pin.ev { padding: 4px 9px 4px 20px; }
 .pin.ev::before { left: 7px; }
 .cpn.b, .cpn.p, .cpn.g { --c: #3182f6; }
+.pin.ev b, .pin.ev small { max-width: 124px; overflow: hidden; text-overflow: ellipsis; }
+.pin.ev { z-index: 4; }
+.pin.tag, .pin.cnt { z-index: 6; }
+.pin.shop { z-index: 5; } .pin.shop.mine { z-index: 7; }
+#map { isolation: isolate; } /* 지도 위 핀이 칩·버튼·카드 위로 올라오지 않게 */
+/* 앱 지도: 위아래 어둡게 깔던 막이 핀까지 덮어 흐리게 만들었다. 앱에서는 막을 빼고 시계 글자에만 그림자 */
+.app .stage::after { display: none; }
+.app .clock .time, .app .clock .band { text-shadow: 0 2px 14px rgba(8, 22, 62, 0.75); }
+.sh-info > div { min-width: 0; }
+.sh-info b, .sh-info small { overflow-wrap: anywhere; word-break: keep-all; }
+.sheet h3, .sh-sub { overflow-wrap: anywhere; word-break: keep-all; }
+/* 쿠폰 배지가 가게 이름 끝 글자를 덮지 않게 */
+.pin.shop:has(em) { padding-right: 20px; }
+.pin.tag:has(em) { padding-right: 18px; }

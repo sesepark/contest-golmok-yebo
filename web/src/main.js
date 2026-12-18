@@ -262,7 +262,7 @@ async function main() {
   let h = START, playing = !calm, mode = "night", selected = null, last = performance.now(), frameNo = 0;
   let torch = null, torchUntil = 0, hands = false, flying = false, wish = {}, pulseAt = {};
   let OM = null, events = [], live = null, until = "24:00", tween = null;
-  let hood = "seongsu", openAlley = null, sheet = null, lateSig = "", evMore = false;
+  let lastSpread = null, hood = "seongsu", openAlley = null, sheet = null, lateSig = "", evMore = false;
   const F = { alleys: true, events: true, coupons: true, crowd: true }; // 지도에 무엇을 띄울지
   const ptr = { x: 0.5, y: 0.5 };
   const overviewZoom = () => clamp(Math.log2(stage.clientWidth / 760) + 10.75, 9.4, 11.4);
@@ -416,7 +416,7 @@ async function main() {
   }
   function setPlaying(v) { playing = v; $("play").textContent = playing ? "멈춤" : "재생"; }
   function fly(opts) { flying = true; hands = false; map.flyTo({ duration: calm ? 0 : 1600, ...opts }); map.once("moveend", () => { flying = false; }); }
-  const fitAlley = (a, pad) => { const xs = a.path.map((p) => p[0]), ys = a.path.map((p) => p[1]); const cam = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: pad || (innerWidth >= 960 ? 140 : 56), bearing: 0 }); return cam ? { center: cam.center, zoom: clamp(cam.zoom, SHOP_Z + 0.4, 16.6) } : { center: a.mid, zoom: 16 }; };
+  const fitAlley = (a, pad) => { const xs = a.path.map((p) => p[0]), ys = a.path.map((p) => p[1]); const cam = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: pad || (innerWidth >= 960 ? 140 : 56), bearing: 0 }); return cam ? { center: cam.center, zoom: innerWidth >= 960 ? clamp(cam.zoom + 0.3, SHOP_Z + 0.4, 17) : clamp(cam.zoom, SHOP_Z + 0.1, 16.6) } : { center: a.mid, zoom: 16 }; };
   const toHood = (id) => { const H = HOODS.find((x) => x.id === id); if (H) fly({ center: H.ll, zoom: innerWidth < 960 ? 14.3 : 14.8, pitch: 40, bearing: 0 }); };
   function pickAlley(id) { const a = ALLEY[id]; hood = a.hood; openAlley = id; drawLate(); fly({ ...fitAlley(a), pitch: 38, bearing: 0 }); if (APP === "citizen" && innerWidth < 960) setTimeout(() => document.querySelector(`[data-alley="${id}"]`)?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" }), 300); }
 
@@ -571,18 +571,18 @@ async function main() {
     if (!e) return;
     sheet?.remove();
     const n = alleyNear(e.ll), s = n && stOf(n.a.id);
-    const litNear = D.golmok.filter((x) => x.g > 0.88 && Math.hypot((x.ll[0] - e.ll[0]) * 88.2, (x.ll[1] - e.ll[1]) * 111) < 1).length;
+    const nearG = D.golmok.filter((x) => Math.hypot((x.ll[0] - e.ll[0]) * 88.2, (x.ll[1] - e.ll[1]) * 111) < 1.5), litNear = nearG.filter((x) => x.g > 0.6).length;
     sheet = document.createElement("div"); sheet.className = "sheet-wrap";
     sheet.innerHTML = `<div class="sheet" role="dialog" aria-label="${evName(e)}">
       <div class="sh-grab"></div><h3>${evName(e)}</h3><p class="sh-sub">${e.kind || "공연·행사"} · ${e.place}</p>${e.time ? `<p class="sh-time">${e.time}</p>` : ""}
       <div class="sh-info">
         <div><span>끝나는 시각</span><b>${e.end ? `${e.end}${e.guess ? "쯤" : ""}` : "—"}</b><small>${e.free ? "무료" : "오늘"}</small></div>
-        <div><span>${n ? "가까운 골목" : "1km 안 골목상권"}</span><b>${n ? n.a.name : `${litNear}곳`}</b><small>${n ? (s.ok ? `${hm(s.latest)}까지 열어요` : `${s.n}곳 열기로`) : "늦게까지 열어요"}</small></div>
+        <div><span>${n ? "가까운 골목" : "걸어서 20분 안"}</span><b>${n ? n.a.name : nearG.length ? `골목 ${nearG.length}곳` : "—"}</b><small>${n ? (s.ok ? `${hm(s.latest)}까지 열어요` : `${s.n}곳 열기로`) : nearG.length ? `늦게 여는 곳 ${litNear}곳` : "가까운 골목상권이 없어요"}</small></div>
         <div><span>공연 티켓</span><b class="b">${COUPON}% 할인</b><small>여는 골목에서</small></div>
       </div>
       <button type="button" class="cta" id="evGo">${n ? `${n.a.name} 가게 보기` : "지도에서 주변 골목 보기"}</button><button type="button" class="cta2" id="sheetX">닫기</button></div>`;
     sheet.querySelector("#sheetX").onclick = () => { sheet.remove(); sheet = null; };
-    sheet.querySelector("#evGo").onclick = () => { sheet.remove(); sheet = null; if (n) pickAlley(n.a.id); else { hands = true; fly({ center: e.ll, zoom: 14.2, pitch: 40, bearing: 0 }); } };
+    sheet.querySelector("#evGo").onclick = () => { sheet.remove(); sheet = null; if (n) pickAlley(n.a.id); else { hands = true; fly({ center: e.ll, zoom: 13, pitch: 30, bearing: 0 }); } };
     sheet.onclick = (ev) => { if (ev.target === sheet) { sheet.remove(); sheet = null; } };
     document.body.appendChild(sheet);
   }
@@ -740,14 +740,14 @@ async function main() {
     } catch { btn.disabled = false; btn.textContent = "보내지 못했어요. 다시 눌러 주세요"; }
   }
   function tweenTo(to, sec) { if (APP) return; tween = { from: h, to, t0: performance.now(), ms: calm ? 1 : sec * 1000 }; setPlaying(false); }
-  function flyOwner() { const a = ALLEY[OWNER.alley]; fly({ ...fitAlley(a, innerWidth >= 960 ? { top: 150, bottom: 110, left: 120, right: 120 } : { top: 100, bottom: 50, left: 30, right: 30 }), pitch: 30, bearing: 0 }); }
+  function flyOwner() { const a = ALLEY[OWNER.alley]; fly({ ...fitAlley(a, innerWidth >= 960 ? { top: 150, bottom: 110, left: 120, right: 120 } : { top: 110, bottom: 70, left: 80, right: 80 }), pitch: 30, bearing: 0 }); }
 
   // ── 지도 위 표시
   const pins = [];
   let pinSig = "";
   const backBtn = () => { const b = $("mapBack"); if (b) b.hidden = !(APP === "citizen" && map.getZoom() > overviewZoom() + 1.1); };
   $("mapBack").onclick = () => { select(null); sheet?.remove(); sheet = null; openAlley = null; drawLate(); hands = true; fly({ center: [126.99, 37.552], zoom: overviewZoom() + 0.15, pitch: 35, bearing: 0 }); };
-  map.on("moveend", () => { backBtn(); drawPins(); });
+  map.on("moveend", () => { backBtn(); drawPins(); requestAnimationFrame(() => lastSpread?.()); });
   map.on("zoomend", drawPins);
   const sgn = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))}%`;
   function drawChips() {
@@ -760,7 +760,7 @@ async function main() {
   }
   function drawPins() {
     const z = map.getZoom(), mm = mapMode(), lvl = z < ALLEY_Z ? 0 : z < SHOP_Z ? 1 : 2, c = map.getCenter();
-    const sig = JSON.stringify([mode, mm, lvl, openAlley, lvl ? [c.lng.toFixed(3), c.lat.toFixed(3)] : 0, stSig, myKey, F, events.length, (live?.areas || []).map((x) => x.congest), Object.values(trend).map((t) => t.d), myResv.length]);
+    const sig = JSON.stringify([mode, mm, lvl, openAlley, [c.lng.toFixed(3), c.lat.toFixed(3), z.toFixed(1)], stSig, myKey, F, events.length, (live?.areas || []).map((x) => x.congest), Object.values(trend).map((t) => t.d), myResv.length]);
     if (sig === pinSig) return; pinSig = sig;
     const lg = $("mapLegend");
     lg.classList.toggle("on", APP === "owner"); lg.classList.toggle("mine", APP === "owner");
@@ -772,7 +772,38 @@ async function main() {
     const shopPins = (a) => { const s = stOf(a.id); a.shops.forEach((sh, i) => { const [nm, , close] = sh, u = s.shops[nm], me = APP === "owner" && a.id === OWNER.alley && nm === OWNER.shop;
       pin(shopLL(a, i), `<span class="sp-t"><b>${me ? "내 가게" : nm}</b><small>${u ? `${hm(u)}까지` : `${hm(close)} 마감`}</small></span>${u && F.coupons && APP !== "owner" ? `<em>${COUPON}%</em>` : ""}`, `shop ${u ? "on" : ""} ${me ? "mine" : ""}`,
         () => { if (APP === "owner") { if (!me) toast(`${nm} · ${u ? `${hm(u)}까지 열어요` : "아직 정하지 않았어요"}`); } else openSheet(a.id, nm); }); }); };
+    // 가게 이름표가 좁은 골목에 몰려 겹치면 위아래·옆으로 비켜 놓는다(쿠폰 배지 자리까지 포함)
+    const hitR = (a, b, pad = 4) => !(a.right + pad < b.left || a.left - pad > b.right || a.bottom + pad < b.top || a.top - pad > b.bottom);
+    const spreadShops = lastSpread = () => {
+      // 지도 위 시계·필터 칩·전체 지도 버튼 자리는 비워 둔다
+      const ui = [$("clockTime").parentElement, $("mapChips"), $("mapBack"), $("mapLegend")?.classList.contains("on") ? $("mapLegend") : null].filter((e) => e && e.offsetParent).map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+      const placed = [...ui];
+      pins.forEach((m) => { m.setOffset([0, 0]); if (m.getElement().classList.contains("cnt")) m.getElement().style.display = ""; });
+      for (const m of pins.filter((m) => /\b(shop|hood)\b/.test(m.getElement().className))) {
+        const g = m.getElement().getBoundingClientRect(), r0 = { left: g.left, right: g.right + 9, top: g.top - 9, bottom: g.bottom }, w = r0.right - r0.left + 6, h = r0.bottom - r0.top + 4;
+        // 동네 이름표는 실제 방향이 틀어지지 않게 아래·옆쪽부터 찾는다
+        const C = m.getElement().classList.contains("hood") ? [[0, 0], [w / 2, h / 2], [0, h], [-w / 2, h / 2], [w * 0.6, 0], [-w * 0.6, 0], [w / 2, -h / 2], [0, -h]] : [[0, 0], [0, -h], [0, h], [w / 2, -h / 2], [-w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2], [w, 0], [-w, 0], [0, -2 * h], [0, 2 * h], [w / 2, -1.5 * h], [-w / 2, 1.5 * h]];
+        const mr = map.getContainer().getBoundingClientRect(), M = 8;
+        // 지도 가장자리에 잘리면 안쪽으로 당긴다
+        const inX = r0.left < mr.left + M ? mr.left + M - r0.left : r0.right > mr.right - M ? mr.right - M - r0.right : 0;
+        const inY = r0.top < mr.top + M ? mr.top + M - r0.top : r0.bottom > mr.bottom - M ? mr.bottom - M - r0.bottom : 0;
+        C.forEach((q) => { q[0] += inX; q[1] += inY; });
+        // 겹친 넓이 + 지도 밖으로 나간 넓이가 가장 작은 자리(0이면 앞쪽 후보 우선)
+        const ov = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left) + 4) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) + 4);
+        const cost = ([dx, dy]) => { const r = { left: r0.left + dx, right: r0.right + dx, top: r0.top + dy, bottom: r0.bottom + dy };
+          const out = (r.right - r.left) * (r.bottom - r.top) - Math.max(0, Math.min(r.right, mr.right - M) - Math.max(r.left, mr.left + M)) * Math.max(0, Math.min(r.bottom, mr.bottom - M) - Math.max(r.top, mr.top + M));
+          return placed.reduce((t, p) => t + ov(r, p), 0) + out * 1.5; };
+        let pick = C[0], best = Infinity;
+        for (const q of C) { const v = cost(q); if (v < best - 1) { best = v; pick = q; } if (v <= 0) break; }
+        if (pick[0] || pick[1]) m.setOffset(pick);
+        placed.push({ left: r0.left + pick[0], right: r0.right + pick[0], top: r0.top + pick[1], bottom: r0.bottom + pick[1] });
+      }
+      // 골목 숫자 배지가 가게·골목 이름표에 걸리면 배지를 뺀다(이름표가 더 중요)
+      const big = [...ui, ...pins.filter((m) => /\b(shop|tag)\b/.test(m.getElement().className)).map((m) => m.getElement().getBoundingClientRect())];
+      pins.filter((m) => m.getElement().classList.contains("cnt")).forEach((m) => { if (big.some((t) => hitR(m.getElement().getBoundingClientRect(), t, 2))) m.getElement().style.display = "none"; });
+    };
     if (mm === "owner") {
+      requestAnimationFrame(spreadShops);
       for (const area of NEAR) {
         const t = trend[area], x = liveOf(area);
         if (area === OWNER.place || !PLACE_LL[area] || !x) continue;
@@ -792,18 +823,26 @@ async function main() {
       if (s.ok && !focus) pin(a.mid, `<b>${a.name}</b><small>${s.n}곳 · ${hm(s.latest)}까지</small>${F.coupons ? `<em>쿠폰</em>` : ""}`, "tag al lit", () => pickAlley(a.id));
       else pin(along(a.path, 0.5 + (a.id.length % 2 ? 0.18 : -0.18)).p, `${s.n}`, `cnt ${s.ok ? "lit" : s.n >= 3 ? "mid" : ""}`, () => pickAlley(a.id)); }
     if (focus && F.alleys) shopPins(focus);
-    if (F.events) {
-      // 이름표끼리, 그리고 동네 이름표와 겹치지 않게 화면 좌표로 걸러 낸다. 늦게 끝나는 것부터
-      const taken = [...document.querySelectorAll(".pin")].map((p) => p.getBoundingClientRect()), mr = map.getContainer().getBoundingClientRect();
-      const L = events.filter((e) => inView(e.ll)).sort((x, y) => (lvl ? Math.hypot((x.ll[0] - c.lng) * 88, (x.ll[1] - c.lat) * 111) - Math.hypot((y.ll[0] - c.lng) * 88, (y.ll[1] - c.lat) * 111) : (y.end ? tnum(y.end) : 0) - (x.end ? tnum(x.end) : 0)));
-      let k = 0;
-      for (const e of L) {
-        if (k >= (lvl === 2 ? 6 : lvl ? 10 : 12)) break;
-        const q = map.project(e.ll), x = mr.left + q.x, y = mr.top + q.y, box = { left: x - 12, right: x + 140, top: y - 20, bottom: y + 20 };
-        if (taken.some((r) => !(box.right < r.left || box.left > r.right || box.bottom < r.top || box.top > r.bottom))) continue;
-        taken.push(box); k++;
-        pin(e.ll, `<b>${evName(e)}</b><small>${e.end ? evEnd(e) : e.place.slice(0, 12)}</small>`, "ev", () => openEvent(e), "left");
-      }
+    {
+      const L = !F.events ? [] : events.filter((e) => inView(e.ll)).sort((x, y) => (lvl ? Math.hypot((x.ll[0] - c.lng) * 88, (x.ll[1] - c.lat) * 111) - Math.hypot((y.ll[0] - c.lng) * 88, (y.ll[1] - c.lat) * 111) : (y.end ? tnum(y.end) : 0) - (x.end ? tnum(x.end) : 0)));
+      const evPins = [];
+      for (const e of L.slice(0, 30)) { pin(e.ll, `<b>${evName(e)}</b><small>${e.end ? evEnd(e) : e.place.slice(0, 12)}</small>`, "ev", () => openEvent(e), "left"); evPins.push(pins[pins.length - 1]); }
+      // 실제로 그려진 자리를 보고, 다른 이름표와 겹치거나 지도 가장자리(시계·칩 자리 포함)에 걸린 행사 이름표는 뺀다. 늦게 끝나는 것부터 남긴다
+      requestAnimationFrame(() => {
+        spreadShops();
+        const mr = map.getContainer().getBoundingClientRect(), pad = 6;
+        const hit = (a, b) => !(a.right + pad < b.left || a.left - pad > b.right || a.bottom + pad < b.top || a.top - pad > b.bottom);
+        const fixed = pins.filter((m) => !evPins.includes(m) && m.getElement().style.display !== "none").map((m) => m.getElement().getBoundingClientRect());
+        const clock = $("clockTime").getBoundingClientRect(), chips = $("mapChips")?.getBoundingClientRect(), back = $("mapBack")?.getBoundingClientRect();
+        for (const r of [clock, chips, back]) if (r && r.width) fixed.push(r);
+        let k = 0;
+        for (const m of evPins) {
+          const r = m.getElement().getBoundingClientRect();
+          const out = r.left < mr.left + 10 || r.right > mr.right - 10 || r.top < mr.top + 10 || r.bottom > mr.bottom - 10;
+          if (out || k >= (lvl === 2 ? 6 : lvl ? 10 : 12) || fixed.some((f) => hit(r, f))) { m.remove(); continue; }
+          fixed.push(r); k++;
+        }
+      });
     }
   }
   function setMode(m) {
