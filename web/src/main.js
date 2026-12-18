@@ -262,7 +262,7 @@ async function main() {
   let h = START, playing = !calm, mode = "night", selected = null, last = performance.now(), frameNo = 0;
   let torch = null, torchUntil = 0, hands = false, flying = false, wish = {}, pulseAt = {};
   let OM = null, events = [], live = null, until = "24:00", tween = null;
-  let hood = "seongsu", openAlley = null, sheet = null, lateSig = "";
+  let hood = "seongsu", openAlley = null, sheet = null, lateSig = "", evMore = false;
   const F = { alleys: true, events: true, coupons: true, crowd: true }; // 지도에 무엇을 띄울지
   const ptr = { x: 0.5, y: 0.5 };
   const overviewZoom = () => clamp(Math.log2(stage.clientWidth / 760) + 10.75, 9.4, 11.4);
@@ -363,7 +363,7 @@ async function main() {
         getFillColor: (x) => [...x.rgb, day ? 46 : 60], getLineColor: (x) => [...x.rgb, 210], lineWidthUnits: "pixels", getLineWidth: 1.5,
         radiusUnits: "meters", radiusMinPixels: 8, radiusMaxPixels: 60, updateTriggers: { getFillColor: day } }),
       new ScatterplotLayer({ id: "events", data: city && F.events && z < ALLEY_Z ? events : [], parameters: { depthWriteEnabled: false }, stroked: true, getPosition: (e) => e.ll,
-        getRadius: 90, radiusUnits: "meters", radiusMinPixels: 3, radiusMaxPixels: 6, getFillColor: [150, 120, 255, 230], getLineColor: [255, 255, 255, 220], lineWidthUnits: "pixels", getLineWidth: 1 }),
+        getRadius: 90, radiusUnits: "meters", radiusMinPixels: 3, radiusMaxPixels: 6, getFillColor: [144, 175, 255, 235], getLineColor: [255, 255, 255, 220], lineWidthUnits: "pixels", getLineWidth: 1 }),
       // 골목 길: 오늘 밤 여는 골목(5곳 이상)은 주황으로 빛나고, 열기로 한 가게가 있는 골목은 파랑
       new PathLayer({ id: "alley-mine", data: APP === "owner" && !stOf(OWNER.alley).ok ? [ALLEY[OWNER.alley]] : [], parameters: { ...additive, depthCompare: "always" }, getPath: (a) => a.path, getColor: [80, 140, 255, 70],
         widthUnits: "meters", getWidth: 40, widthMinPixels: 10, capRounded: true, jointRounded: true }),
@@ -472,12 +472,14 @@ async function main() {
   // ── 시민 앱
   function drawLate() {
     const el = $("lateBody"); if (!el || APP !== "citizen") return;
-    const sig = JSON.stringify([stSig, opens.want, opens.resv.length, myResv, hood, openAlley, offline, events.length, (live?.areas || []).length, [...myWant], [...myCpn], Math.floor(nowH() >= 19)]);
+    const sig = JSON.stringify([stSig, opens.want, opens.resv.length, myResv, hood, openAlley, offline, events.length, evMore, (live?.areas || []).length, [...myWant], [...myCpn], Math.floor(nowH() >= 19)]);
     if (sig === lateSig) return; lateSig = sig;
     const H = HOODS.find((x) => x.id === hood);
     const list = ALLEYS.filter((a) => a.hood === hood).map((a) => ({ a, s: stOf(a.id) })).sort((x, y) => (y.s.ok - x.s.ok) || (y.s.n - x.s.n));
     const others = (live?.areas || []).filter((x) => PLACE_LL[x.area] && CCLS[x.congest]).sort((a, b) => CRANK[a.congest] - CRANK[b.congest]);
     const evs = events.filter((e) => e.hood === hood && e.end).sort((a, b) => tnum(a.end) - tnum(b.end)).slice(0, 3);
+    const evRest = events.filter((e) => !evs.includes(e)).sort((a, b) => (b.end ? tnum(b.end) : 0) - (a.end ? tnum(a.end) : 0));
+    const evRow = (e) => `<button type="button" data-ev="${events.indexOf(e)}"><b>${e.end ? evEnd(e) : "오늘"}</b><span>${evName(e)}</span><small>${[e.gu, e.place.slice(0, 16)].filter(Boolean).join(" · ")}</small></button>`;
     const ticket = (r) => { const st = rStat(r), S = { ok: ["확정", "ok"], wait: ["확인 중", "wait"], no: ["취소", "no"] }[st.k];
       return `<div class="ticket ${S[1]}"><div class="tk-top"><span class="tk-tag">${S[0]}</span><div><b>${r.shop}</b><small>오늘 ${hm(r.time)} · ${r.people}명</small></div>${st.late ? `<em>${COUPON}%</em>` : ""}</div>
         <p>${st.k === "ok" ? (st.late ? "평소보다 늦게 여는 날이라 10% 할인돼요. 가게에서 이 화면을 보여 주세요." : "가게에서 이 화면을 보여 주세요.") : st.k === "wait" ? "사장님이 열기로 하면 바로 확정돼요. 저녁 7시까지 정해지지 않으면 취소돼요." : "오늘은 늦게 열지 않기로 했어요."}</p>
@@ -487,7 +489,7 @@ async function main() {
     el.innerHTML = `
       ${myResv.length || mine.length ? `<h4 class="t-sub">내 예약과 쿠폰</h4>${myResv.map(ticket).join("")}${mine.length ? `<div class="cbox">${mine.map((c) => `<div class="cpn-mini ${c.c}"><span>${c.tag}</span><b>${c.t}</b></div>`).join("")}</div>` : ""}` : ""}
       <h4 class="t-sub">오늘의 쿠폰</h4>
-      <div class="cpns">${cps.map((c) => `<div class="cpn ${c.c}"><span class="cp-tag">${c.tag}</span><b>${c.t}</b><small>${c.s}</small><button type="button" data-cpn="${c.id}" ${myCpn.has(c.id) ? "disabled" : ""}>${myCpn.has(c.id) ? "받았어요" : "받기"}</button></div>`).join("")}</div>
+      <div class="cpns">${cps.map((c) => `<div class="cpn ${c.c}"><i class="cp-line"></i><span class="cp-tag">${c.tag}</span><b>${c.t}</b><small>${c.s}</small><button type="button" data-cpn="${c.id}" ${myCpn.has(c.id) ? "disabled" : ""}>${myCpn.has(c.id) ? "받았어요" : "받기"}</button></div>`).join("")}</div>
       <h4 class="t-sub">오늘 밤 여는 골목</h4>
       <div class="hoods">${HOODS.map((x) => { const hs = hoodStat(x.id); return `<button type="button" data-hood="${x.id}" class="${x.id === hood ? "on" : ""}"><b>${x.label}</b><small>${hs.lit ? `${hs.lit}곳 열어요` : `골목 ${hs.all}곳`}</small></button>`; }).join("")}</div>
       <div class="alleys">${list.map(({ a, s }) => { const on = openAlley === a.id, wanted = myWant.has(a.id);
@@ -497,7 +499,8 @@ async function main() {
             return `<li><span class="sh-av">${nm[0]}</span><span class="sh-t"><b>${nm}</b><small>${kind} · ${u ? `<i class="y">${hm(u)}까지 열어요</i>` : `${hm(close)} 마감`}</small></span>${booked ? `<span class="sh-done">예약됨</span>` : `<button type="button" class="sh-btn" data-resv="${a.id}|${nm}">예약</button>`}</li>`; }).join("")}</ul>
             <div class="al-act"><button type="button" class="want ${wanted ? "on" : ""}" data-want="${a.id}" ${wanted ? "disabled" : ""}>${wanted ? "가고 싶어요 보냈어요" : "이 골목 가고 싶어요"}</button><p>${s.ok ? "오늘 밤 여는 골목이에요. 마감 뒤 예약은 10% 할인돼요." : `가고 싶어요와 예약이 사장님께 전해져요. ${Q - s.n}곳 더 열면 골목이 지도에 켜져요.`}</p></div>` : ""}
         </section>`; }).join("")}</div>
-      ${evs.length ? `<div class="evline"><h5>공연 끝나고 가기 좋아요 <i class="cp-mini">티켓 ${COUPON}%</i></h5>${evs.map((e) => `<button type="button" data-ev="${events.indexOf(e)}"><b>${evEnd(e)}</b><span>${evName(e)}</span><small>${e.place.slice(0, 14)}</small></button>`).join("")}</div>` : ""}
+      ${evs.length ? `<div class="evline"><h5>공연 끝나고 가기 좋아요 <i class="cp-mini">티켓 ${COUPON}%</i></h5>${evs.map(evRow).join("")}</div>` : ""}
+      ${evRest.length ? `<h4 class="t-sub">오늘 밤 서울 공연·행사<small>${events.length}개</small></h4><div class="evline all">${evRest.slice(0, evMore ? 80 : 5).map(evRow).join("")}${evRest.length > 5 ? `<button type="button" class="ev-more" data-evmore>${evMore ? "접기" : `${evRest.length - 5}개 더 보기`}</button>` : ""}</div>` : ""}
       <h4 class="t-sub">지금 붐비는 곳</h4>
       <div class="crowd">${others.map((x) => `<button type="button" data-place="${x.area}">${dot(x.congest)}${x.area.replace(/ 관광특구| 신경제 중심지|거리$/g, "")}</button>`).join("")}</div>
       <p class="t-legend">${dot("여유")}여유 ${dot("보통")}보통 ${dot("약간 붐빔")}약간 붐빔 ${dot("붐빔")}붐빔</p>
@@ -511,6 +514,7 @@ async function main() {
     el.querySelectorAll("[data-want]").forEach((b) => { b.onclick = () => want(b.dataset.want); });
     el.querySelectorAll("[data-cpn]").forEach((b) => { b.onclick = () => { myCpn.add(b.dataset.cpn); store(cpnKey, { date: today(), ids: [...myCpn] }); toast("쿠폰함에 넣었어요"); drawLate(); }; });
     el.querySelectorAll("[data-ev]").forEach((b) => { b.onclick = () => openEvent(events[+b.dataset.ev]); });
+    el.querySelector("[data-evmore]")?.addEventListener("click", () => { evMore = !evMore; lateSig = ""; drawLate(); });
   }
   async function want(id) {
     if (myWant.has(id)) return;
@@ -567,17 +571,18 @@ async function main() {
     if (!e) return;
     sheet?.remove();
     const n = alleyNear(e.ll), s = n && stOf(n.a.id);
+    const litNear = D.golmok.filter((x) => x.g > 0.88 && Math.hypot((x.ll[0] - e.ll[0]) * 88.2, (x.ll[1] - e.ll[1]) * 111) < 1).length;
     sheet = document.createElement("div"); sheet.className = "sheet-wrap";
     sheet.innerHTML = `<div class="sheet" role="dialog" aria-label="${evName(e)}">
-      <div class="sh-grab"></div><h3>${evName(e)}</h3><p class="sh-sub">${e.kind || "공연·행사"} · ${e.place}</p>
+      <div class="sh-grab"></div><h3>${evName(e)}</h3><p class="sh-sub">${e.kind || "공연·행사"} · ${e.place}</p>${e.time ? `<p class="sh-time">${e.time}</p>` : ""}
       <div class="sh-info">
         <div><span>끝나는 시각</span><b>${e.end ? `${e.end}${e.guess ? "쯤" : ""}` : "—"}</b><small>${e.free ? "무료" : "오늘"}</small></div>
-        <div><span>가까운 골목</span><b>${n ? n.a.name : "—"}</b><small>${n ? (s.ok ? `${hm(s.latest)}까지 열어요` : `${s.n}곳 열기로`) : ""}</small></div>
+        <div><span>${n ? "가까운 골목" : "1km 안 골목상권"}</span><b>${n ? n.a.name : `${litNear}곳`}</b><small>${n ? (s.ok ? `${hm(s.latest)}까지 열어요` : `${s.n}곳 열기로`) : "늦게까지 열어요"}</small></div>
         <div><span>공연 티켓</span><b class="b">${COUPON}% 할인</b><small>여는 골목에서</small></div>
       </div>
-      ${n ? `<button type="button" class="cta" id="evGo">${n.a.name} 가게 보기</button>` : ""}<button type="button" class="cta2" id="sheetX">닫기</button></div>`;
+      <button type="button" class="cta" id="evGo">${n ? `${n.a.name} 가게 보기` : "지도에서 주변 골목 보기"}</button><button type="button" class="cta2" id="sheetX">닫기</button></div>`;
     sheet.querySelector("#sheetX").onclick = () => { sheet.remove(); sheet = null; };
-    if (n) sheet.querySelector("#evGo").onclick = () => { sheet.remove(); sheet = null; pickAlley(n.a.id); };
+    sheet.querySelector("#evGo").onclick = () => { sheet.remove(); sheet = null; if (n) pickAlley(n.a.id); else { hands = true; fly({ center: e.ll, zoom: 14.2, pitch: 40, bearing: 0 }); } };
     sheet.onclick = (ev) => { if (ev.target === sheet) { sheet.remove(); sheet = null; } };
     document.body.appendChild(sheet);
   }
@@ -612,8 +617,9 @@ async function main() {
       trend[area] = { ...trend[area], d: d == null ? null : Math.max(-0.6, Math.min(0.6, d)), eve: eveMax || trend[area]?.eve, lwDate: day };
     } catch {} }));
   }
-  // 사장님이 바꾸는 '열 만해요' 기준(이 휴대폰에 저장). wage 0이면 올해 최저임금
-  let crit = (() => { try { return { wage: 0, mult: 2, keep: 0.5, ...JSON.parse(localStorage.getItem("gy-crit") || "{}") }; } catch { return { wage: 0, mult: 2, keep: 0.5 }; } })(), critOpen = false;
+  // 우리 가게 비용(이 휴대폰에 저장): 아르바이트 인원·시급, 5인 이상(밤 10시부터 1.5배), 전기·가스 등 시간당, 재료비 비율
+  const COST0 = { staff: 1, wage: 0, five: false, etc: 5000, food: 0.35 };
+  let cost = (() => { try { return { ...COST0, ...JSON.parse(localStorage.getItem("gy-cost") || "{}") }; } catch { return { ...COST0 }; } })(), costOpen = false;
   function drawOwner() {
     if (APP !== "owner") return;
     const d = D.byId.get(OWNER.id), A = ALLEY[OWNER.alley], sA = stOf(OWNER.alley);
@@ -628,7 +634,7 @@ async function main() {
     const DOWN = ["일", "월", "화", "수", "목", "금", "토"], dw = new Date(Date.now() + 9 * 3600e3).getUTCDay(), di = (dw + 6) % 7;
     const om = OM?.areas[OWNER.place]?.inds || {}, m = om[OWNER.ind] || Object.values(om)[0], f = m ? m.dow[di] : 1, fDow = OM?.areas[OWNER.place]?.flowDow?.[di];
     const adj = vsUsual == null ? 1 : clamp(1 + vsUsual, 0.8, 1.25);
-    const hourW = m ? Math.round(m.nightHour * f * adj) : null, wage = crit.wage || OM?.wage || 10320;
+    const hourW = m ? Math.round(m.nightHour * f * adj) : null, MINW = OM?.wage || 10320, wage = cost.wage || MINW;
     const man = (v) => (v >= 1e4 ? `${(v / 1e4).toFixed(v >= 1e5 ? 0 : 1)}만 원` : `${Math.round(v / 1e3)}천 원`);
     const ppl = (a, b) => `${(a / 1e4).toFixed(1)}만~${(b / 1e4).toFixed(1)}만 명`;
     const sg = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))}%`;
@@ -642,9 +648,14 @@ async function main() {
     const nearDs = NEAR.filter((x) => x !== OWNER.place).map((x) => trend[x]?.d).filter((x) => x != null), nearD = nearDs.length ? nearDs.reduce((p2, c) => p2 + c, 0) / nearDs.length : null;
     const nearM = nearD == null ? 1 : clamp(1 + nearD / 2, 0.9, 1.1);
     const hours = hourW == null ? [] : Array.from({ length: nH }, (_, k) => { const H = Math.floor(closeH) + k, fa = fAt(H); const shape = fa && ref ? clamp(fa / ref, 0.4, 1.4) : Math.pow(0.85, Math.max(0, H - 22)); return { H, w: Math.round(hourW * shape * togetherM * nearM) }; });
-    const totalW = hours.reduce((p2, c) => p2 + c.w, 0), costW = wage * nH;
-    const worthT = hourW != null ? totalW >= costW * crit.mult && (keep == null || keep >= crit.keep) : true;
-    const hLab = (H) => hm(`${H % 24}:00`).replace("밤 ", "").replace("새벽 ", "새벽 ");
+    // 시간마다 남는 돈 = 매출 × (1 − 재료비) − 아르바이트(5인 이상이면 밤 10시부터 1.5배) − 전기·가스 등
+    const labor = (H) => cost.staff * wage * (cost.five && H >= 22 ? 1.5 : 1);
+    for (const x of hours) { x.food = Math.round(x.w * cost.food); x.lab = Math.round(labor(x.H)); x.net = x.w - x.food - x.lab - cost.etc; }
+    const sum = (k) => hours.reduce((p2, c) => p2 + c[k], 0);
+    const totalW = sum("w"), foodW = sum("food"), labW = sum("lab"), etcW = cost.etc * hours.length, netW = sum("net");
+    const worthT = hourW != null ? netW > 0 : true;
+    const won0 = (v) => `${v < 0 ? "−" : "+"}${man(Math.abs(v))}`;
+    const hLab = (H) => hm(`${H % 24}:00`);
     const ev = events.filter((e) => e.hood === A.hood && e.end && tnum(e.end) >= closeH - 1).sort((a, b) => a.km - b.km)[0];
     const today = `<div class="o-today">
         <div class="ot"><span>지금 ${OWNER.label}</span><b>${rec.pMax ? ppl(rec.pMin, rec.pMax) : "—"}</b><em class="${tone(tr.d)}">${tr.d != null ? `지난주 ${DOWN[dw]}요일 이 시간보다 ${sg(tr.d)}` : rec.congest ? `지금 ${rec.congest}` : ""}</em></div>
@@ -668,28 +679,39 @@ async function main() {
           ${done ? `<div class="o-big"><b>오늘 ${hm(myKey.until)}까지 열어요</b></div>
             <p class="o-sub">${mineR.length ? `기다리던 예약 ${mineR.length}팀에게 확정 알림을 보냈어요.` : "새 예약이 오면 여기에 보여요."}</p>
             <button class="cta2" type="button" id="ownerCancel">열기 취소</button>`
-          : `<div class="o-money ${worthT ? "go" : ""}"><small>오늘 ${hm(until)}까지 ${nH}시간 더 열면</small><b>${m ? `+${man(totalW)}` : "—"}</b><span><i class="pill ${worthT ? "go" : ""}">${worthT ? "열 만해요" : "쉬어도 돼요"}</i>아르바이트 ${nH}시간 ${man(costW)}</span>
-              ${hours.length ? `<div class="o-hours">${hours.map((x) => `<div><span>${hLab(x.H)}</span><i style="width:${Math.round((x.w / Math.max(...hours.map((y) => y.w))) * 100)}%"></i><b>${man(x.w)}</b></div>`).join("")}</div>
+          : `<div class="o-money ${worthT ? "go" : ""}"><small>오늘 ${hm(until)}까지 ${nH}시간 더 열면 남는 돈</small><b class="${netW < 0 ? "neg" : ""}">${m ? won0(netW) : "—"}</b><span><i class="pill ${worthT ? "go" : ""}">${worthT ? "열 만해요" : "쉬어도 돼요"}</i>매출 ${man(totalW)}에서 비용을 뺀 돈</span>
+              ${hours.length ? `<div class="o-hours">${hours.map((x) => `<div><span>${hLab(x.H)}</span><i style="width:${Math.round((x.w / Math.max(...hours.map((y) => y.w))) * 100)}%"></i><b>${man(x.w)}<small class="${x.net < 0 ? "neg" : ""}">${won0(x.net)}</small></b></div>`).join("")}</div>
+              <div class="o-split"><span>재료 <b>${man(foodW)}</b></span><span>아르바이트 <b>${labW ? man(labW) : "0원"}</b></span><span>전기·가스 등 <b>${etcW ? man(etcW) : "0원"}</b></span></div>
               <p class="o-why"><span>함께 여는 가게 ${withN}곳 <b>+${Math.round((togetherM - 1) * 100)}%</b></span>${nearD != null ? `<span>주변 사람 지난주보다 <b>${sg(nearD)}</b></span>` : ""}</p>` : ""}</div>
             <h5 class="o-q">몇 시까지 열까요?</h5>
             <div class="untl">${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${hm(u)}</button>`).join("")}</div>
-            <details class="crit" ${critOpen ? "open" : ""}><summary>내 기준 · 시급 ${wage.toLocaleString()}원의 ${crit.mult}배 넘으면 열기</summary>
-              <h6>아르바이트 시급</h6><div class="step"><button type="button" data-w="-500">−</button><b>${wage.toLocaleString()}원</b><button type="button" data-w="500">+</button></div>
-              <h6>예상 매출이 시급의 몇 배를 넘으면 열까요?</h6><div class="chips">${[1.5, 2, 3].map((x) => `<button type="button" data-mult="${x}" class="${crit.mult === x ? "on" : ""}">${x}배</button>`).join("")}</div>
-              <h6>밤 사람이 저녁보다 얼마나 남아 있어야 할까요?</h6><div class="chips">${[[0.3, "30%"], [0.5, "50%"], [0.7, "70%"]].map(([v, l]) => `<button type="button" data-keep="${v}" class="${crit.keep === v ? "on" : ""}">${l} 이상</button>`).join("")}</div>
-              <button type="button" class="cta2" data-crit-reset>기본값으로</button>
-            </details>
+            <div class="o-cost ${costOpen ? "open" : ""}">
+              <button type="button" class="oc-head" data-cost-toggle><span><b>우리 가게 비용</b><small>${cost.staff ? `아르바이트 ${cost.staff}명 · 시급 ${wage.toLocaleString()}원` : "아르바이트 없이"}${cost.five ? " · 5인 이상" : ""} · 재료비 ${Math.round(cost.food * 100)}%</small></span><em>${costOpen ? "닫기" : "바꾸기"}</em></button>
+              ${costOpen ? `<div class="oc-body">
+                <h6>밤에 함께 일할 아르바이트</h6><div class="chips">${[0, 1, 2, 3].map((n) => `<button type="button" data-staff="${n}" class="${cost.staff === n ? "on" : ""}">${n ? `${n}명` : "없어요"}</button>`).join("")}</div>
+                ${cost.staff ? `<h6>시급</h6><div class="oc-wage"><button type="button" data-w="-500" aria-label="500원 내리기">−</button><label><input id="costWage" type="text" inputmode="numeric" value="${wage.toLocaleString()}" aria-label="시급" /><span>원</span></label><button type="button" data-w="500" aria-label="500원 올리기">+</button></div>
+                <button type="button" class="oc-min ${wage === MINW ? "on" : ""}" data-minw>2026년 최저임금 ${MINW.toLocaleString()}원</button>
+                <label class="oc-sw"><input type="checkbox" id="costFive" ${cost.five ? "checked" : ""} /><span class="sw"></span><span><b>직원이 5명 이상이에요</b><small>밤 10시부터 시급의 1.5배로 계산해요</small></span></label>` : ""}
+                <h6>전기·가스 등 한 시간에</h6><div class="chips">${[[0, "없어요"], [3000, "3천 원"], [5000, "5천 원"], [10000, "1만 원"]].map(([v, l]) => `<button type="button" data-etc="${v}" class="${cost.etc === v ? "on" : ""}">${l}</button>`).join("")}</div>
+                <h6>매출에서 재료비가 차지하는 비율</h6><div class="chips">${[0.3, 0.35, 0.4, 0.45].map((v) => `<button type="button" data-food="${v}" class="${cost.food === v ? "on" : ""}">${Math.round(v * 100)}%</button>`).join("")}</div>
+                <p class="oc-note">이 휴대폰에만 저장돼요.</p>
+              </div>` : ""}
+            </div>
             <button class="cta" type="button" id="ownerOpen">${hm(until)}까지 열기</button>
             <p class="pledge-note">${mineR.some((r) => tnum(r[1]) >= tnum(close)) ? "열기로 하면 기다리던 예약 손님에게 바로 확정 알림이 가요." : "열기로 하면 시민 지도에 우리 가게가 늦게 여는 가게로 떠요."}</p>`}
         </div>
       </div></div>`;
     const B = $("ownerBody");
-    const setCrit = (c) => { crit = { ...crit, ...c }; critOpen = true; try { localStorage.setItem("gy-crit", JSON.stringify(crit)); } catch {} drawOwner(); };
-    B.querySelectorAll("[data-w]").forEach((b) => { b.onclick = () => setCrit({ wage: Math.max(5000, Math.min(30000, wage + +b.dataset.w)) }); });
-    B.querySelectorAll("[data-mult]").forEach((b) => { b.onclick = () => setCrit({ mult: +b.dataset.mult }); });
-    B.querySelectorAll("[data-keep]").forEach((b) => { b.onclick = () => setCrit({ keep: +b.dataset.keep }); });
-    B.querySelector("[data-crit-reset]")?.addEventListener("click", () => setCrit({ wage: 0, mult: 2, keep: 0.5 }));
-    B.querySelector("details.crit")?.addEventListener("toggle", (e) => { critOpen = e.target.open; });
+    const setCost = (c) => { cost = { ...cost, ...c }; costOpen = true; try { localStorage.setItem("gy-cost", JSON.stringify(cost)); } catch {} drawOwner(); };
+    B.querySelector("[data-cost-toggle]")?.addEventListener("click", () => { costOpen = !costOpen; drawOwner(); });
+    B.querySelectorAll("[data-staff]").forEach((b) => { b.onclick = () => setCost({ staff: +b.dataset.staff }); });
+    B.querySelectorAll("[data-w]").forEach((b) => { b.onclick = () => setCost({ wage: clamp(wage + +b.dataset.w, 5000, 50000) }); });
+    B.querySelector("[data-minw]")?.addEventListener("click", () => setCost({ wage: 0 }));
+    B.querySelector("#costWage")?.addEventListener("change", (e) => { const v = +e.target.value.replace(/[^0-9]/g, ""); setCost({ wage: v ? clamp(v, 5000, 50000) : 0 }); });
+    B.querySelector("#costWage")?.addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
+    B.querySelector("#costFive")?.addEventListener("change", (e) => setCost({ five: e.target.checked }));
+    B.querySelectorAll("[data-etc]").forEach((b) => { b.onclick = () => setCost({ etc: +b.dataset.etc }); });
+    B.querySelectorAll("[data-food]").forEach((b) => { b.onclick = () => setCost({ food: +b.dataset.food }); });
     B.querySelectorAll(".untl button").forEach((b) => { b.onclick = () => { until = b.dataset.u; drawOwner(); }; });
     if ($("ownerOpen")) $("ownerOpen").onclick = (e) => openShop(e.currentTarget);
     if ($("ownerCancel")) $("ownerCancel").onclick = async () => {
@@ -770,8 +792,19 @@ async function main() {
       if (s.ok && !focus) pin(a.mid, `<b>${a.name}</b><small>${s.n}곳 · ${hm(s.latest)}까지</small>${F.coupons ? `<em>쿠폰</em>` : ""}`, "tag al lit", () => pickAlley(a.id));
       else pin(along(a.path, 0.5 + (a.id.length % 2 ? 0.18 : -0.18)).p, `${s.n}`, `cnt ${s.ok ? "lit" : s.n >= 3 ? "mid" : ""}`, () => pickAlley(a.id)); }
     if (focus && F.alleys) shopPins(focus);
-    if (lvl >= 1 && F.events) events.filter((e) => inView(e.ll)).map((e) => ({ e, k: Math.hypot((e.ll[0] - c.lng) * 88, (e.ll[1] - c.lat) * 111) })).sort((x, y) => x.k - y.k).slice(0, lvl === 2 ? 6 : 10)
-      .forEach(({ e }) => pin(e.ll, `<b>${evName(e)}</b><small>${e.end ? evEnd(e) : e.place.slice(0, 12)}</small>`, "ev", () => openEvent(e)));
+    if (F.events) {
+      // 이름표끼리, 그리고 동네 이름표와 겹치지 않게 화면 좌표로 걸러 낸다. 늦게 끝나는 것부터
+      const taken = [...document.querySelectorAll(".pin")].map((p) => p.getBoundingClientRect()), mr = map.getContainer().getBoundingClientRect();
+      const L = events.filter((e) => inView(e.ll)).sort((x, y) => (lvl ? Math.hypot((x.ll[0] - c.lng) * 88, (x.ll[1] - c.lat) * 111) - Math.hypot((y.ll[0] - c.lng) * 88, (y.ll[1] - c.lat) * 111) : (y.end ? tnum(y.end) : 0) - (x.end ? tnum(x.end) : 0)));
+      let k = 0;
+      for (const e of L) {
+        if (k >= (lvl === 2 ? 6 : lvl ? 10 : 12)) break;
+        const q = map.project(e.ll), x = mr.left + q.x, y = mr.top + q.y, box = { left: x - 12, right: x + 140, top: y - 20, bottom: y + 20 };
+        if (taken.some((r) => !(box.right < r.left || box.left > r.right || box.bottom < r.top || box.top > r.bottom))) continue;
+        taken.push(box); k++;
+        pin(e.ll, `<b>${evName(e)}</b><small>${e.end ? evEnd(e) : e.place.slice(0, 12)}</small>`, "ev", () => openEvent(e), "left");
+      }
+    }
   }
   function setMode(m) {
     if (m === mode && m !== "night") return;

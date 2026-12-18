@@ -144,21 +144,40 @@ function refreshEvents() {
   // 캐시가 비었을 때 여러 명이 한꺼번에 와도 서울시 API는 한 번만 부른다
   return (eventsJob ||= loadEvents().finally(() => { eventsJob = null; }));
 }
+// 서울시 문화행사(OA-15486): DATE 조건은 '그날 시작하는' 행사만 주므로, 최근 등록순 목록을 받아 오늘 진행 중인 것을 고른다.
+// 밤 상권에 영향을 주는 것만: 공연·영화·축제, 또는 저녁(17시 이후)에 시작하거나 19시 30분 넘어 끝나는 행사
+const NIGHT_KIND = /^(연극|콘서트|클래식|뮤지컬|오페라|무용|국악|영화|축제|독주|독창)/;
+const ll0 = (x) => { const m = String(x || "").match(/\d+\.\d+/); return m ? +m[0] : 0; };
+function nightish(e) {
+  const title = String(e.TITLE || ""), place = String(e.PLACE || ""), t = String(e.PRO_TIME || "");
+  if (/온라인|안내|모집|공모|접수|신청/.test(title) || /온라인|전역|비대면/.test(place)) return false;
+  // 끝나는 시각을 알 수 있으면 밤 7시 30분 이후에 끝나는 것만
+  const en = endOf(t);
+  if (en) { const [hh, mm] = en.end.split(":").map(Number), x = (hh < 6 ? hh + 24 : hh) + mm / 60; return x >= 19.5; }
+  return NIGHT_KIND.test(String(e.CODENAME || "")) && !/^\s*$/.test(t);
+}
 async function loadEvents() {
   try {
-    const d = kst().slice(0, 10);
-    const r = await fetch(`http://openapi.seoul.go.kr:8088/${KEY}/json/culturalEventInfo/1/500/%20/%20/${d}`, { signal: AbortSignal.timeout(20000) });
-    const rows = ((await r.json()).culturalEventInfo || {}).row || [];
+    const d = kst().slice(0, 10), old = new Date(Date.parse(d) - 400 * 86400e3).toISOString().slice(0, 10);
+    let rows = [], total = 0;
+    for (let p = 0; p < 8; p++) {
+      const r = await fetch(`http://openapi.seoul.go.kr:8088/${KEY}/json/culturalEventInfo/${p * 1000 + 1}/${p * 1000 + 1000}`, { signal: AbortSignal.timeout(25000) });
+      const j = (await r.json()).culturalEventInfo || {}, part = j.row || [];
+      total = j.list_total_count || total; rows = rows.concat(part);
+      if (part.length < 1000 || part.every((e) => String(e.STRTDATE).slice(0, 10) < old)) break;
+    }
     const list = [];
     for (const e of rows) {
-      const lat = +e.LAT, lon = +e.LOT; if (!lat || !lon) continue;
+      if (!(String(e.STRTDATE).slice(0, 10) <= d && d <= String(e.END_DATE).slice(0, 10)) || !nightish(e)) continue;
+      const lat = ll0(e.LAT), lon = ll0(e.LOT); if (!lat || !lon) continue;
       if (lat < 37.4 || lat > 37.72 || lon < 126.75 || lon > 127.2) continue;
       let best = null;
       for (const [hood, [x, y]] of Object.entries(HOODS)) { const km = Math.hypot((lon - x) * 88.2, (lat - y) * 111); if (km <= 2.5 && (!best || km < best.km)) best = { hood, km }; }
-      list.push({ hood: best?.hood || null, km: best ? +best.km.toFixed(1) : null, ll: [+lon.toFixed(5), +lat.toFixed(5)], title: String(e.TITLE).slice(0, 60), place: String(e.PLACE).slice(0, 40), kind: e.CODENAME, free: e.IS_FREE === "무료", time: String(e.PRO_TIME || "").slice(0, 80), ...(endOf(e.PRO_TIME) || {}) });
+      list.push({ hood: best?.hood || null, km: best ? +best.km.toFixed(1) : null, ll: [+lon.toFixed(5), +lat.toFixed(5)], title: String(e.TITLE).slice(0, 60), place: String(e.PLACE).slice(0, 40), gu: e.GUNAME || "", kind: e.CODENAME, free: e.IS_FREE === "무료", time: String(e.PRO_TIME || "").slice(0, 80), ...(endOf(e.PRO_TIME) || {}) });
       if (list.length >= 400) break;
     }
-    events = { at: Date.now(), date: d, total: rows.length, list };
+    events = { at: Date.now(), date: d, total, list };
+    console.log(kst(), `행사 ${rows.length}건 중 오늘 밤 ${list.length}건`);
   } catch (e) { console.log(kst(), "events", e.message); }
 }
 
