@@ -1061,3 +1061,59 @@ html:not(.intro-show) .intro { display: none !important; }
 .ob-note button { flex: none; height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: #3182f6; color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .o-board .oc-sw { margin-top: 10px; }
 .o-board .oc-sw b small { display: block; font-size: 11.5px; font-weight: 600; color: #8b95a1; }
+
+/* 소개 페이지: 흐름 띠, 원인별 해법, 계산 근거, 질문, 앱 기능 목록 */
+.hero-flow { list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; counter-reset: hf; }
+.hero-flow li { position: relative; display: grid; gap: 1px; padding: 10px 16px 10px 40px; border-radius: 16px; background: linear-gradient(140deg, rgba(255,255,255,.92), rgba(255,255,255,.7)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.95), 0 6px 18px rgba(12,36,94,.07); counter-increment: hf; }
+.hero-flow li::before { content: counter(hf); position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; border-radius: 7px; display: grid; place-items: center; background: var(--blue); color: #fff; font-size: 11px; font-weight: 900; }
+.hero-flow li:nth-child(2)::before { background: var(--amber); } .hero-flow li:nth-child(3)::before { background: #ff9f1c; }
+.hero-flow span { font-size: 11.5px; font-weight: 800; color: var(--ink-500); } .hero-flow b { font-size: 15px; font-weight: 900; letter-spacing: -0.03em; color: var(--ink-900); }
+.why p b { display: inline; font-size: inherit; letter-spacing: normal; color: var(--ink-900); font-weight: 800; }
+.why .fix { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(40, 85, 243, 0.06); color: var(--ink-800); font-weight: 600; }
+.why .fix span { display: inline-block; margin-right: 8px; padding: 1px 7px; border-radius: 6px; background: var(--blue); color: #fff; font-size: 11px; font-weight: 900; vertical-align: 1px; }
+.calcs, .qas { display: grid; gap: 12px; margin-top: 30px; }
+.calc, .qa { padding: 20px 22px; border-radius: 20px; }
+.calc .ct { display: inline-block; padding: 3px 9px; border-radius: 8px; background: #fff1db; color: #b35f00; font-size: 12px; font-weight: 900; }
+.calc p { margin: 8px 0 0; font-size: 14px; line-height: 1.7; color: var(--ink-600); }
+.calc ol { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; counter-reset: c; }
+.calc ol li { position: relative; padding-left: 28px; font-size: 14px; line-height: 1.65; color: var(--ink-600); counter-increment: c; }
+.calc ol li::before { content: counter(c); position: absolute; left: 0; top: 2px; width: 20px; height: 20px; border-radius: 7px; display: grid; place-items: center; background: rgba(40,85,243,.1); color: var(--blue); font-size: 11px; font-weight: 900; }
+.calc ol li b { display: block; color: var(--ink-900); font-weight: 900; }
+.calc .ex { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(242, 145, 10, 0.08); color: var(--ink-800); }
+.calc .ex b { color: #b35f00; font-weight: 900; }
+.qa b { display: block; font-size: 17px; font-weight: 900; letter-spacing: -0.04em; color: var(--ink-900); }
+.qa p { margin: 6px 0 0; font-size: 14px; line-height: 1.7; color: var(--ink-600); }
+.feats { list-style: none; margin: 10px 0 0; padding: 0 6px; display: grid; gap: 4px; }
+.feats li { position: relative; padding-left: 14px; font-size: 13px; font-weight: 600; color: var(--ink-600); }
+.feats li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--blue); }
+.eff.wide { grid-column: 1 / -1; }
+.eff b em.p { color: var(--blue); }
+.steps small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-500); }
+@media (max-width: 760px) {
+  .hero-flow li { flex: 1 1 100%; } .calc, .qa { padding: 16px 18px; }
+  .why .fix { font-size: 13.5px; }
+}
+.rcpt { margin-top: 12px; padding: 6px 14px; border-radius: 14px; background: rgba(255,255,255,.75); box-shadow: inset 0 0 0 1px rgba(20,35,84,.06); font-variant-numeric: tabular-nums; }
+.rcpt div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; font-size: 14px; color: var(--ink-600); }
+.rcpt div + div { border-top: 1px dashed rgba(20,35,84,.12); }
+.rcpt span small { display: block; font-size: 11.5px; color: var(--ink-400); }
+.rcpt b { font-weight: 800; color: var(--ink-900); white-space: nowrap; }
+.rcpt .m b { color: var(--ink-500); }
+.rcpt .t { border-top: 1.5px solid rgba(20,35,84,.25) !important; } .rcpt .t span, .rcpt .t b { font-weight: 900; color: var(--blue); font-size: 16px; }
+.rcpt .c span, .rcpt .c b { font-size: 13px; color: var(--ink-500); font-weight: 700; }
+/* 사장님 앱: 열기 버튼은 결정 카드를 보는 동안 화면 아래에 붙어 있게 */
+.app-owner #ownerOpen { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 6; box-shadow: 0 10px 28px rgba(49, 130, 246, 0.35), 0 0 0 6px rgba(255, 255, 255, 0.85); }
+.app-owner .noti + .o-today { margin-top: 14px; }
+.ticket .tk-msg { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(49, 130, 246, 0.08); color: var(--ink-800); font-size: 13.5px; font-weight: 700; }
+.ticket .tk-msg b { flex: none; color: var(--blue); font-size: 12px; font-weight: 900; } .ticket .tk-msg small { margin-left: auto; color: var(--ink-400); font-size: 11.5px; font-weight: 700; }
+.toast { bottom: calc(28px + env(safe-area-inset-bottom)); }
+.app-owner .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
+
+/* 새벽(0~6시)에는 저녁 대비 미터를 숨긴다: 길단위인구 추정이 새벽에도 높게 나와 오해를 부른다 */
+.meters { transition: opacity .5s; } .meters.dawn { opacity: 0; pointer-events: none; }
+/* 휴대폰: 사장님 앱의 열기 버튼을 첫 화면부터 아래에 고정해, 스크롤하지 않아도 바로 누를 수 있게 한다 */
+@media (max-width: 959px) {
+  html.app-owner body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .app-owner #ownerOpen { position: fixed; left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); width: auto; margin: 0; z-index: 30; }
+  .app-owner .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+}

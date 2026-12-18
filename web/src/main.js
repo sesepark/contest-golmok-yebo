@@ -70,12 +70,16 @@ const hm = (t) => { const [hh, mm] = t.split(":").map(Number); const k = hh % 24
 const tnum = (t) => { const [a, b] = String(t).split(":").map(Number); return (a < 6 ? a + 24 : a) + (b || 0) / 60; }; // "24:00" → 24, "01:00" → 25
 const rnd = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return ((x >>> 0) % 10000) / 10000; };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-// 앱 화면의 지도는 지금 한국 시각을 따른다(아침 6시 ~ 다음 날 새벽 6시 축)
-const nowH = () => { const d = new Date(Date.now() + 9 * 3600e3); const x = d.getUTCHours() + d.getUTCMinutes() / 60; return x < 6 ? x + 24 : x; };
 // ?app=owner · ?app=citizen: 휴대폰 앱 한 화면. ?mock=1: 서버에 보내지 않고 이 브라우저 안에서만 움직인다(사장님 탭과 시민 탭이 같이 본다)
 const MOCK = new URLSearchParams(location.search).get("mock") === "1";
+// 앱 화면의 지도는 지금 한국 시각을 따른다(아침 6시 ~ 다음 날 새벽 6시 축)
+const realH = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600; };
+// 시연(?mock=1): 낮 6~18시에 열면 12시간 뒤(저녁 6시~새벽 6시)로 돌려 밤 화면을 보여 준다. ?t=21.5 처럼 주면 그 시각부터 흐른다
+const T_SHIFT = (() => { if (!MOCK) return 0; const t = parseFloat(new URLSearchParams(location.search).get("t")); return t >= 6 && t <= 30 ? t - realH() : null; })();
+const shifted = () => MOCK && (T_SHIFT !== null ? T_SHIFT !== 0 : realH() >= 6 && realH() < 18);
+const nowH = () => { let x = realH(); if (MOCK) x += T_SHIFT !== null ? T_SHIFT : x >= 6 && x < 18 ? 12 : 0; x = (((x - 6) % 24) + 24) % 24 + 6; return x; };
 const MS = localStorage;
-if (MOCK && new URLSearchParams(location.search).get("reset") === "1") ["gy-mock2", "gy-resv-mock2", "gy-cpn", "gy-want"].forEach((k) => MS.removeItem(k));
+if (MOCK && new URLSearchParams(location.search).get("reset") === "1") ["gy-mock2", "gy-resv-mock2", "gy-cpn", "gy-want", "gy-board"].forEach((k) => MS.removeItem(k));
 // 토스 미니앱(앱인토스) 빌드: npm run build:toss. 시민 앱으로 바로 연다
 const TOSS = import.meta.env.VITE_TOSS === "1";
 const APP = (() => { const a = new URLSearchParams(location.search).get("app"); return a === "owner" || a === "citizen" ? a : TOSS ? "citizen" : null; })();
@@ -169,13 +173,13 @@ function captionFor(h, S) {
   const sr = S.salesShare.map((v, i) => v / HOURS[i]), fr = S.flowShare.map((v, i) => v / HOURS[i]);
   const keepS = Math.round((sr[NIGHT] / sr[EVE]) * 100), keepF = Math.round((fr[NIGHT] / fr[EVE]) * 100), dawnS = Math.round((sr[0] / sr[EVE]) * 100);
   const x = h % 24;
-  if (x >= 6 && x < 11) return `아침. 거리가 깨어나고 가게가 문을 엽니다.<small>기둥은 가게 매출, 푸른 빛은 거리의 사람</small>`;
-  if (x >= 11 && x < 14) return `점심. 서울 가게 매출이 <em>가장 높은</em> 시간입니다.<small>기둥은 가게 매출, 푸른 빛은 거리의 사람</small>`;
-  if (x >= 14 && x < 17) return `오후 4시. 골목예보가 사장님께 <em class="p">오늘 밤 예보</em>를 보냅니다.`;
-  if (h < 20.2) return `저녁 7시. 거리도 가게도 <em>붐비는</em> 시간입니다.<small>기둥은 가게 매출, 푸른 빛은 거리의 사람</small>`;
-  if (h < 21.6) return `밤 9시. <em>가게 불</em>이 꺼지기 시작합니다.`;
-  if (h < 24) return `사람은 저녁의 <em class="p">${keepF}%</em>인데, 매출은 <em>${keepS}%</em>만 발생합니다.<small><em class="g">붉은 고리</em>가 서울 밤의 빈칸입니다</small>`;
-  if (h % 24 < 3) return `자정. 불이 남은 곳은 <em>홍대, 강남, 건대, 이태원</em> 몇 곳뿐입니다.`;
+  if (x >= 6 && x < 11) return `아침. 가게가 하나둘 문을 엽니다.<small>주황 불은 가게 매출, 파란 빛은 거리의 사람</small>`;
+  if (x >= 11 && x < 14) return `점심. 서울 가게 매출이 <em>가장 높은</em> 시간입니다.<small>주황 불은 가게 매출, 파란 빛은 거리의 사람</small>`;
+  if (x >= 14 && x < 17) return `오후 4시면 골목예보가 사장님께 <em class="p">오늘 밤 예보</em>를 보냅니다.`;
+  if (h < 20.2) return `저녁. 거리도 가게도 <em>붐비는</em> 시간입니다.<small>주황 불은 가게 매출, 파란 빛은 거리의 사람</small>`;
+  if (h < 21.6) return `밤 9시 무렵. <em>가게 불</em>이 꺼지기 시작합니다.`;
+  if (h < 24) return `밤 9시 이후 사람은 저녁의 <em class="p">${keepF}%</em>, 매출은 <em>${keepS}%</em>입니다.<small><em class="g">붉은 고리</em>는 사람에 비해 밤 매출이 적은 상권입니다</small>`;
+  if (h % 24 < 3) return `자정. 불 켜진 곳은 <em>홍대, 강남, 건대, 이태원</em> 몇 곳뿐입니다.`;
   return `새벽. 서울 가게 매출은 저녁의 <em>${dawnS}%</em>입니다.`;
 }
 
@@ -223,11 +227,11 @@ function buildStory(D) {
   set("hKeepF", `${Math.round((fr[NIGHT] / fr[EVE]) * 100)}%`);
   set("hKeepS", `${Math.round((sr[NIGHT] / sr[EVE]) * 100)}%`);
   const ss = D.byId.get(OWNER.id), kd = D.byId.get("3120053");
+  const rankedL = D.districts.filter((d) => d.ranked), rankedN = S.ranked || rankedL.length, gapN = rankedL.filter((d) => d.sleep > 0).length;
   if ($("stats")) $("stats").innerHTML = `
-    <div class="stat reveal"><span>성수 카페거리 · 하루 매출 가운데</span><b>${pct(ss.sShare[EVE], 1)}<i>→</i><em class="c-gap" data-to="${ss.sShare[NIGHT] * 100}" data-dec="1" data-suf="%">0%</em></b><small>저녁 5~9시에서 밤 9~12시로. 두 정거장 옆 건대입구는 밤에도 ${pct(kd.sShare[NIGHT], 1)}예요.</small></div>
-    <div class="stat reveal" style="--d:60ms"><span>서울 상권 밤 9시 이후 매출 비중</span><b><em data-to="11" data-suf="%">0%</em><i>/</i>50%</b><small>서울시가 세운 목표는 50%예요.</small></div>`;
+    <div class="stat reveal"><span>성수 카페거리(연무장길 일대) · 하루 매출 중 비중</span><b>${pct(ss.sShare[EVE], 1)}<i>→</i><em class="c-gap" data-to="${ss.sShare[NIGHT] * 100}" data-dec="1" data-suf="%">0%</em></b><small>저녁 5~9시(4시간)와 밤 9~12시(3시간)의 매출 비중이에요. 바로 옆 역 건대입구는 밤에도 ${pct(kd.sShare[NIGHT], 1)}예요.</small></div>
+    <div class="stat reveal" style="--d:60ms"><span>사람에 비해 밤 매출이 낮은 상권이 서울 중간 수준이 되면</span><b>연 <em data-to="${Math.round(S.sleepTotal / 1e8)}" data-suf="억 원">0억 원</em></b><small>매출·인구 자료가 충분한 ${rankedN.toLocaleString()}곳 가운데 중간보다 낮은 ${gapN}곳의 밤 매출을 서울 중간 수준으로 올려 계산했어요(추정).</small></div>`;
   for (const em of document.querySelectorAll("#stats em")) em.style.fontStyle = "normal";
-  if ($("sleepTotal")) $("sleepTotal").dataset.to = Math.round(S.sleepTotal / 1e8);
 }
 
 async function main() {
@@ -243,8 +247,15 @@ async function main() {
     locale: { "CooperativeGesturesHandler.MobileHelpText": "두 손가락으로 지도를 움직여요", "CooperativeGesturesHandler.WindowsHelpText": "Ctrl을 누른 채 스크롤하면 확대돼요", "CooperativeGesturesHandler.MacHelpText": "⌘을 누른 채 스크롤하면 확대돼요" }, maxBounds: [[126.4, 37.2], [127.6, 37.9]],
   });
   if (APP && innerWidth >= 960) map.scrollZoom.enable();
+  // 지도 서버(OpenFreeMap)가 안 열리면 CARTO 지도로 바꾼다. 색은 아래 style.load에서 층 종류별로 다시 칠한다
+  let fellBack = false, mapErr = 0;
+  const fallBack = () => { if (fellBack) return; fellBack = true; map.setStyle("https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"); };
+  map.on("error", () => { if (!fellBack && ++mapErr >= (map.isStyleLoaded() ? 8 : 1)) fallBack(); });
+  setTimeout(() => { if (!map.isStyleLoaded()) fallBack(); }, 9000);
+  map.once("idle", () => { mapErr = -1e9; });
   const paints = []; let dayNow = -1;
   map.on("style.load", () => {
+    paints.length = 0;
     const P = (id, prop, night, day) => paints.push({ id, prop, night, day });
     for (const l of map.getStyle().layers) {
       try {
@@ -406,11 +417,11 @@ async function main() {
     const hh = h % 24;
     $("clockTime").textContent = `${String(Math.floor(hh)).padStart(2, "0")}:${String(APP ? Math.floor((hh % 1) * 60 + 1e-6) : Math.floor((hh % 1) * 6) * 10).padStart(2, "0")}`;
     setRoll($("clockWord"), wordOf(h));
-    $("clockBand").textContent = APP ? "지금" : `${BAND_LABEL[bandOf(h)]} 집계`;
+    $("clockBand").textContent = APP ? (shifted() ? "시연 시각" : "지금") : `${BAND_LABEL[bandOf(h)]} 집계`;
     const sr = D.summary.salesShare.map((v, i) => v / HOURS[i]), fr = D.summary.flowShare.map((v, i) => v / HOURS[i]);
     const p = rateAt(fr, h) / fr[EVE], s = rateAt(sr, h) / sr[EVE];
     $("mPeople").textContent = `${Math.round(p * 100)}%`; $("mSales").textContent = `${Math.round(s * 100)}%`;
-    $("barPeople").style.width = `${Math.min(100, p * 100)}%`; $("barSales").style.width = `${Math.min(100, s * 100)}%`;
+    $("barPeople").style.width = `${Math.min(100, p * 100)}%`; $("mPeople").closest(".meters")?.classList.toggle("dawn", !APP && hh < 6); $("barSales").style.width = `${Math.min(100, s * 100)}%`;
     const c = mapMode() === "city" ? cityCaption() : captionFor(h, D.summary);
     if ($("caption").dataset.c !== c) { $("caption").dataset.c = c; $("caption").innerHTML = c; }
     const dk = dayOf(h); paintDay(dk);
@@ -520,6 +531,7 @@ async function main() {
     const evRow = (e) => `<button type="button" data-ev="${events.indexOf(e)}"><b>${e.end ? evEnd(e) : "오늘"}</b><span>${evName(e)}</span><small>${[e.gu, e.place.slice(0, 16)].filter(Boolean).join(" · ")}</small></button>`;
     const ticket = (r) => { const st = rStat(r), S = { ok: ["확정", "ok"], wait: ["확인 중", "wait"], no: ["취소", "no"] }[st.k];
       return `<div class="ticket ${S[1]}"><div class="tk-top"><span class="tk-tag">${S[0]}</span><div><b>${r.shop}</b><small>오늘 ${hm(r.time)} · ${r.people}명</small></div>${st.late ? `<em>${COUPON}%</em>` : ""}</div>
+        ${(() => { const bm = r.area === OWNER.alley && r.shop === OWNER.shop && st.k !== "no" && (store(boardKey) || {}).msg; return bm ? `<p class="tk-msg"><b>사장님</b>${bm.t}<small>${bm.at}</small></p>` : ""; })()}
         <p>${st.k === "ok" ? (st.late ? "평소보다 늦게 여는 날이라 10% 할인돼요. 가게에서 이 화면을 보여 주세요." : "가게에서 이 화면을 보여 주세요.") : st.k === "wait" ? "사장님이 열기로 하면 바로 확정돼요. 저녁 7시까지 정해지지 않으면 취소돼요." : "오늘은 늦게 열지 않기로 했어요."}</p>
         <div class="tk-row">${st.k === "no" ? `<button type="button" class="tk-go" data-nearok="${r.area}">근처 여는 골목 보기</button>` : `<button type="button" class="tk-go" data-way="${r.area}|${r.shop}">길찾기</button><button type="button" class="tk-go2" data-shop="${r.area}|${r.shop}">가게 정보</button>`}<button type="button" class="tk-x" data-unresv="${r.id}">예약 취소</button></div></div>`; };
     const cps = coupons();
@@ -566,15 +578,18 @@ async function main() {
   }
   async function want(id) {
     if (myWant.has(id)) return;
-    myWant.add(id); store(wantKey, { date: today(), ids: [...myWant] });
     if (MOCK) { mk.want[id] = (mk.want[id] || 0) + 1; saveMk(); setOpens(mk); }
-    else try { const r = await fetch(`${api()}/api/want`, { method: "POST", headers: HDR, body: JSON.stringify({ area: id }), signal: AbortSignal.timeout(6000) }); if (r.ok) setOpens(await r.json()); } catch {}
+    else try { const r = await fetch(`${api()}/api/want`, { method: "POST", headers: HDR, body: JSON.stringify({ area: id }), signal: AbortSignal.timeout(6000) }); if (!r.ok) throw 0; setOpens(await r.json()); }
+    catch { toast("보내지 못했어요. 잠시 뒤 다시 눌러 주세요"); return; }
+    myWant.add(id); store(wantKey, { date: today(), ids: [...myWant] });
     lateSig = ""; drawLate(); toast(`${ALLEY[id].name} 사장님들께 전했어요`);
   }
   async function cancelResv(id) {
-    const r = myResv.find((x) => x.id === id); myResv = myResv.filter((x) => x.id !== id); saveResv();
+    const r = myResv.find((x) => x.id === id);
     if (MOCK) { mk.resv = mk.resv.filter((x) => x[4] !== id); saveMk(); setOpens(mk); }
-    else if (r?.sid) try { const q = await fetch(`${api()}/api/resv`, { method: "POST", headers: HDR, body: JSON.stringify({ cancel: r.sid }), signal: AbortSignal.timeout(6000) }); if (q.ok) setOpens(await q.json()); } catch {}
+    else if (r?.sid) try { const q = await fetch(`${api()}/api/resv`, { method: "POST", headers: HDR, body: JSON.stringify({ cancel: r.sid }), signal: AbortSignal.timeout(6000) }); if (!q.ok) throw 0; setOpens(await q.json()); }
+    catch { toast("취소하지 못했어요. 잠시 뒤 다시 눌러 주세요"); return; }
+    myResv = myResv.filter((x) => x.id !== id); saveResv();
     lateSig = ""; drawLate(); toast("예약을 취소했어요");
   }
   // 지도 위 검색: 가게 이름, 대표 메뉴, 업종, 골목·동네 이름
@@ -691,12 +706,13 @@ async function main() {
         e.currentTarget.disabled = true;
         const r = { id: Math.random().toString(36).slice(2, 8), area, shop, time: st.time, people: st.people };
         if (MOCK) { mk.resv.push([area, shop, st.time, st.people, r.id]); saveMk(); }
-        else try { const q = await fetch(`${api()}/api/resv`, { method: "POST", headers: HDR, body: JSON.stringify({ area, shop, time: st.time, people: st.people }), signal: AbortSignal.timeout(6000) }); const j = await q.json(); if (q.ok) { r.sid = j.id; opens = { byArea: j.byArea, want: j.want, resv: j.resv }; } } catch {}
+        else try { const q = await fetch(`${api()}/api/resv`, { method: "POST", headers: HDR, body: JSON.stringify({ area, shop, time: st.time, people: st.people }), signal: AbortSignal.timeout(6000) }); const j = await q.json(); if (!q.ok) throw 0; r.sid = j.id; opens = { byArea: j.byArea, want: j.want, resv: j.resv }; }
+        catch { const b = e.target.closest("button") || $("sheetGo"); if (b) { b.disabled = false; b.textContent = "예약을 보내지 못했어요. 다시 눌러 주세요"; } return; }
         myResv.push(r); saveResv(); restate();
         sheet.remove(); sheet = null;
         if (MOCK) setOpens(mk);
         lateSig = ""; drawLate(); drawPins();
-        const k = rStat(r).k; toast(k === "ok" ? "예약했어요. 확정됐어요" : "예약했어요. 사장님이 정하면 바로 알려 드려요");
+        const k = rStat(r).k; toast(k === "ok" ? "예약이 확정됐어요" : "예약했어요. 사장님이 정하면 바로 알려 드려요");
       };
     };
     sheet.onclick = (e) => { if (e.target === sheet) { sheet.remove(); sheet = null; } };
@@ -722,11 +738,26 @@ async function main() {
     document.body.appendChild(sheet);
   }
 
+  // 시연 시각으로 돌렸을 때: 우리 가게 주변 사람 수를 서버 기록의 '어젯밤 같은 시각'으로 바꾼다(예보도 어젯밤 실제 기록으로)
+  async function shiftLive() {
+    const dH = (((nowH() - realH()) % 24) + 24) % 24; if (dH < 0.05) return;
+    const T = Date.now() - (24 - dH) * 3600e3, ymd = (t) => `${new Date(t + 9 * 3600e3).toISOString().slice(0, 13).replace("T", " ")}:00`;
+    try {
+      const rows = (await getJSON(`${api()}/api/history?area=${encodeURIComponent(OWNER.place)}`, 6000)).rows.filter((r) => r.pMax != null && r.at);
+      const near = (t) => { let b = null; for (const r of rows) { const d = Math.abs(Date.parse(r.at) - t); if (d < 40 * 60e3 && (!b || d < b.d)) b = { d, r }; } return b?.r; };
+      const r0 = near(T); if (!r0) return;
+      const fcst = []; for (let k = 1; k <= 12; k++) { const t = T + k * 3600e3; if (t > Date.now()) break; const r = near(t); if (r) fcst.push({ t: ymd(t), lvl: r.congest, min: r.pMin, max: r.pMax }); }
+      const i = live.areas.findIndex((x) => x.area === OWNER.place), rec = { ...(i >= 0 ? live.areas[i] : { area: OWNER.place }), pTime: ymd(T), pMin: r0.pMin, pMax: r0.pMax, congest: r0.congest, fcst };
+      if (i >= 0) live.areas[i] = rec; else live.areas.push(rec);
+    } catch {}
+  }
   // ── 사장님 앱: 내 가게 주변 사람, 우리 골목 수요, 오늘 밤 예상 매출
   async function loadOwnerData() {
+    const evP = getJSON(`${api()}/api/events`, 8000).catch(() => null);
     try { live = await getJSON(`${api()}/api/live`, 5000); }
     catch { try { const j = await getJSON(`${import.meta.env.BASE_URL}data/night-snapshot.json`); live = { areas: Object.entries(j.fcst || {}).map(([area, fcst]) => ({ area, fcst })) }; } catch { live = { areas: [] }; } }
-    try { events = ((await getJSON(`${api()}/api/events`, 8000)).events || []).filter((e) => Array.isArray(e.ll)); } catch { events = []; }
+    if (shifted() && live?.areas) await shiftLive();
+    events = ((await evP)?.events || []).filter((e) => Array.isArray(e.ll));
     if (APP === "owner" && !OM) try { OM = await getJSON(`${import.meta.env.BASE_URL}data/owner.json`); } catch { OM = null; }
     if (APP === "owner") await loadTrend();
   }
@@ -753,7 +784,7 @@ async function main() {
     } catch {} }));
   }
   // 우리 가게 비용(이 휴대폰에 저장): 아르바이트 인원·시급, 5인 이상(밤 10시부터 1.5배), 전기·가스 등 시간당, 재료비 비율
-  const COST0 = { staff: 1, wage: 0, five: false, etc: 5000, food: 0.35 };
+  const COST0 = { staff: 1, wage: 0, five: false, etc: 5000, food: 0.4 };
   let cost = (() => { try { return { ...COST0, ...JSON.parse(localStorage.getItem("gy-cost") || "{}") }; } catch { return { ...COST0 }; } })(), costOpen = false;
   function drawOwner() {
     if (APP !== "owner") return;
@@ -783,11 +814,13 @@ async function main() {
     const nearDs = NEAR.filter((x) => x !== OWNER.place).map((x) => trend[x]?.d).filter((x) => x != null), nearD = nearDs.length ? nearDs.reduce((p2, c) => p2 + c, 0) / nearDs.length : null;
     const nearM = nearD == null ? 1 : clamp(1 + nearD / 2, 0.9, 1.1);
     const hours = hourW == null ? [] : Array.from({ length: nH }, (_, k) => { const H = Math.floor(closeH) + k, fa = fAt(H); const shape = fa && ref ? clamp(fa / ref, 0.4, 1.4) : Math.pow(0.85, Math.max(0, H - 22)); return { H, w: Math.round(hourW * shape * togetherM * nearM) }; });
-    // 시간마다 남는 돈 = 매출 × (1 − 재료비) − 아르바이트(5인 이상이면 밤 10시부터 1.5배) − 전기·가스 등
+    // 예약 손님: 그 시간 예약 팀 수 × 밤 결제 1건 평균(같은 상권·업종) × (1 − 할인). 평소 마감 뒤 시간이라 모두 할인 대상
+    const ticket = m?.ticket || 0, rvAt = (H) => mineR.filter((r) => Math.floor(tnum(r[1])) === H).length;
+    // 시간마다 남는 돈 = 걸어오는 손님 매출 + 예약 매출(할인 뒤) − 재료비(정가 기준) − 아르바이트(5인 이상이면 밤 10시부터 1.5배) − 전기·가스 등
     const labor = (H) => cost.staff * wage * (cost.five && H >= 22 ? 1.5 : 1);
-    for (const x of hours) { x.food = Math.round(x.w * cost.food); x.lab = Math.round(labor(x.H)); x.net = x.w - x.food - x.lab - cost.etc; }
+    for (const x of hours) { x.rt = rvAt(x.H); const list = x.rt * ticket; x.rw = Math.round(list * (1 - COUPON / 100)); x.food = Math.round((x.w + list) * cost.food); x.lab = Math.round(labor(x.H)); x.net = x.w + x.rw - x.food - x.lab - cost.etc; }
     const sum = (k) => hours.reduce((p2, c) => p2 + c[k], 0);
-    const totalW = sum("w"), foodW = sum("food"), labW = sum("lab"), etcW = cost.etc * hours.length, netW = sum("net");
+    const rvT = sum("rt"), rvW = sum("rw"), totalW = sum("w") + rvW, foodW = sum("food"), labW = sum("lab"), etcW = cost.etc * hours.length, netW = sum("net");
     const worthT = hourW != null ? netW > 0 : true;
     const won0 = (v) => `${v < 0 ? "−" : "+"}${man(Math.abs(v))}`;
     const hLab = (H) => hm(`${H % 24}:00`);
@@ -802,7 +835,7 @@ async function main() {
         <div class="oa-n"><div><b>${sA.want}</b><span>가고 싶어요</span></div><div><b>${sA.teams}팀</b><span>골목 예약</span></div><div><b>${sA.n}곳</b><span>열기로 한 가게</span></div></div>
         ${qbar(sA.n)}
         <p class="oa-shops">${A.shops.map(([nm]) => { const u = sA.shops[nm]; return `<span class="${u ? "on" : ""} ${nm === OWNER.shop ? "me" : ""}">${nm === OWNER.shop ? "내 가게" : nm}${u ? ` · ${hm(u).replace("밤 ", "").replace("새벽 ", "")}` : ""}</span>`; }).join("")}</p>
-        <small>${sA.ok ? "시민 지도에 켜졌어요. 손님에게 골목 쿠폰이 붙어요." : `${Q - sA.n}곳 더 열면 우리 골목이 시민 지도에 켜지고 쿠폰이 붙어요.`}</small></div>`;
+        <small>${sA.ok ? "시민 지도에 켜졌어요. 손님에게 깜짝 쿠폰이 붙어요." : `${Q - sA.n}곳 더 열면 우리 골목이 시민 지도에 켜지고 깜짝 쿠폰이 붙어요.`}</small></div>`;
     const resvBox = `<div class="o-resv"><h5>내 가게 오늘 밤 예약<b>${mineR.length ? `${mineR.length}팀 · ${people}명` : "아직 없어요"}</b></h5>${mineR.map((r) => { const late = tnum(r[1]) >= tnum(close); return `<p><b>${hm(r[1])}</b> ${r[2]}명${late ? ` · ${COUPON}% 할인` : ""}<i class="${late && !done ? "w" : "ok"}">${late && !done ? "열기 기다림" : "확정"}</i></p>`; }).join("")}</div>`;
     const boardBox = `<div class="o-board"><h5>손님에게 보이는 우리 가게<small>시민 앱 가게 화면에 바로 떠요</small></h5>
       <h6>지금 자리</h6><div class="chips">${[["lo", "여유"], ["mid", "보통"], ["hi", "거의 참"], ["wait", "웨이팅 있어요"]].map(([v, l]) => `<button type="button" data-seat="${v}" class="${board.seat === v ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -816,15 +849,14 @@ async function main() {
         <div class="o-shop"><span class="sh-av">${OWNER.shop[0]}</span><div><b>${OWNER.shop}</b><small>${[A.name, m?.name, `평소 ${hm(close)} 마감`].filter(Boolean).join(" · ")}</small></div>${done ? `<span class="pill on">${hm(myKey.until)}까지</span>` : ""}</div>
         ${alleyBox}
         ${resvBox}
-        ${today}
         <div class="noti ${done ? "done" : ""}">
           ${done ? `<div class="o-big"><b>오늘 ${hm(myKey.until)}까지 열어요</b></div>
             <p class="o-sub">${mineR.length ? `기다리던 예약 ${mineR.length}팀에게 확정 알림을 보냈어요.` : "새 예약이 오면 여기에 보여요."}</p>
             <button class="cta2" type="button" id="ownerCancel">열기 취소</button>`
           : `<div class="o-money ${worthT ? "go" : ""}"><small>오늘 ${hm(until)}까지 ${nH}시간 더 열면 남는 돈</small><b class="${netW < 0 ? "neg" : ""}">${m ? won0(netW) : "—"}</b><span><i class="pill ${worthT ? "go" : ""}">${worthT ? "열 만해요" : "쉬어도 돼요"}</i>매출 ${man(totalW)}에서 비용을 뺀 돈</span>
-              ${hours.length ? `<div class="o-hours">${hours.map((x) => `<div><span>${hLab(x.H)}</span><i style="width:${Math.round((x.w / Math.max(...hours.map((y) => y.w))) * 100)}%"></i><b>${man(x.w)}<small class="${x.net < 0 ? "neg" : ""}">${won0(x.net)}</small></b></div>`).join("")}</div>
+              ${hours.length ? `<div class="o-hours">${hours.map((x) => `<div><span>${hLab(x.H)}</span><i style="width:${Math.round(((x.w + x.rw) / Math.max(...hours.map((y) => y.w + y.rw))) * 100)}%"></i><b>${man(x.w + x.rw)}<small class="${x.net < 0 ? "neg" : ""}">${won0(x.net)}</small></b></div>`).join("")}</div>
               <div class="o-split"><span>재료 <b>${man(foodW)}</b></span><span>아르바이트 <b>${labW ? man(labW) : "0원"}</b></span><span>전기·가스 등 <b>${etcW ? man(etcW) : "0원"}</b></span></div>
-              <p class="o-why"><span>${done ? "함께 여는 가게" : "나까지 열면"} ${withN}곳 <b>+${Math.round((togetherM - 1) * 100)}%</b></span>${nearD != null ? `<span>주변 사람 지난주보다 <b>${sg(nearD)}</b></span>` : ""}</p>` : ""}</div>
+              <p class="o-why">${rvT ? `<span>예약 ${rvT}팀 <b>+${man(rvW)}</b>(${COUPON}% 할인 반영)</span>` : ""}<span>${done ? "함께 여는 가게" : "나까지 열면"} ${withN}곳 <b>+${Math.round((togetherM - 1) * 100)}%</b></span>${nearD != null ? `<span>주변 사람 지난주보다 <b>${sg(nearD)}</b></span>` : ""}</p>` : ""}</div>
             <h5 class="o-q">몇 시까지 열까요?</h5>
             <div class="untl">${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${hm(u)}</button>`).join("")}</div>
             <div class="o-cost ${costOpen ? "open" : ""}">
@@ -836,12 +868,13 @@ async function main() {
                 <label class="oc-sw"><input type="checkbox" id="costFive" ${cost.five ? "checked" : ""} /><span class="sw"></span><span><b>직원이 5명 이상이에요</b><small>밤 10시부터 시급의 1.5배로 계산해요</small></span></label>` : ""}
                 <h6>전기·가스 등 한 시간에</h6><div class="chips">${[[0, "없어요"], [3000, "3천 원"], [5000, "5천 원"], [10000, "1만 원"]].map(([v, l]) => `<button type="button" data-etc="${v}" class="${cost.etc === v ? "on" : ""}">${l}</button>`).join("")}</div>
                 <h6>매출에서 재료비가 차지하는 비율</h6><div class="chips">${[0.3, 0.35, 0.4, 0.45].map((v) => `<button type="button" data-food="${v}" class="${cost.food === v ? "on" : ""}">${Math.round(v * 100)}%</button>`).join("")}</div>
-                <p class="oc-note">이 휴대폰에만 저장돼요.</p>
+                
               </div>` : ""}
             </div>
             <button class="cta" type="button" id="ownerOpen">${hm(until)}까지 열기</button>
             <p class="pledge-note">${mineR.some((r) => tnum(r[1]) >= tnum(close)) ? "열기로 하면 기다리던 예약 손님에게 바로 확정 알림이 가요." : "열기로 하면 시민 지도에 우리 가게가 늦게 여는 가게로 떠요."}</p>`}
         </div>
+        ${today}
         ${boardBox}
       </div></div>`;
     const B = $("ownerBody");
@@ -849,7 +882,7 @@ async function main() {
     B.querySelectorAll("[data-seat]").forEach((b) => { b.onclick = () => setBoard({ seat: board.seat === b.dataset.seat ? "" : b.dataset.seat }, "손님 화면의 '지금 자리'를 바꿨어요"); });
     B.querySelector("#boardNoteGo")?.addEventListener("click", () => setBoard({ note: B.querySelector("#boardNote").value.replace(/[<>&"]/g, "").trim().slice(0, 40) }, B.querySelector("#boardNote").value.trim() ? "한마디를 올렸어요" : "한마디를 내렸어요"));
     B.querySelector("#boardNote")?.addEventListener("keydown", (e) => { if (e.key === "Enter") B.querySelector("#boardNoteGo").click(); });
-    B.querySelectorAll("[data-msg]").forEach((b) => { b.onclick = () => toast(`예약 손님 ${mineR.length}팀에게 ‘${b.dataset.msg}’를 보냈어요`); });
+    B.querySelectorAll("[data-msg]").forEach((b) => { b.onclick = () => setBoard({ msg: { t: b.dataset.msg, at: `${String(Math.floor(nowH()) % 24).padStart(2, "0")}:${String(Math.floor((nowH() % 1) * 60)).padStart(2, "0")}` } }, `예약 손님 ${mineR.length}팀에게 ‘${b.dataset.msg}’를 보냈어요`); });
     B.querySelector("#boardSync")?.addEventListener("change", (e) => setBoard({ sync: e.target.checked }));
     B.querySelector("#boardAuto")?.addEventListener("change", (e) => setBoard({ auto: e.target.checked }, e.target.checked ? "금·토 저녁 5시에 물어보고 열게요" : "자동 열기를 껐어요"));
     const setCost = (c) => { cost = { ...cost, ...c }; costOpen = true; try { localStorage.setItem("gy-cost", JSON.stringify(cost)); } catch {} drawOwner(); };
@@ -876,7 +909,6 @@ async function main() {
     const next = () => ALLEY[OWNER.alley].shops.map((s) => s[0]).find((nm) => nm !== OWNER.shop && !stOf(OWNER.alley).shops[nm]);
     if (MOCK) {
       (mk.byArea[OWNER.alley] ||= { shops: {} }).shops[OWNER.shop] = until; myKey = { key: "mock", until }; saveKey(); setOpens(mk); drawOwner();
-      if (board.sync) setTimeout(() => toast(`네이버 지도·카카오맵 영업시간도 오늘 ${hm(until)}까지로 바꿨어요`), 900);
       const join = () => { if (!myKey || stOf(OWNER.alley).ok) return; const nm = next(); if (!nm) return; mk.byArea[OWNER.alley].shops[nm] = until; saveMk(); setOpens(mk); toast(`${nm} 사장님도 열기로 했어요`); if (!stOf(OWNER.alley).ok) setTimeout(join, 2600); };
       setTimeout(join, 2400); return;
     }
@@ -1016,7 +1048,7 @@ async function main() {
   restate();
   refreshOpens(); loadOwnerData().then(() => { lateSig = ""; drawLate(); drawOwner(); pinSig = ""; drawPins(); });
   if (!APP) refreshWish();
-  addEventListener("storage", (e) => { if (MOCK && (e.key === "gy-mock2" || e.key === RKEY)) refreshOpens(); });
+  addEventListener("storage", (e) => { if (MOCK && (e.key === "gy-mock2" || e.key === RKEY)) refreshOpens(); if (e.key === boardKey && APP === "citizen") { lateSig = ""; drawLate(); } });
 
   // 글이 넘어가면 장면이 바뀐다
   const chapters = [...document.querySelectorAll(".chapter[data-mode]")];
@@ -1106,6 +1138,7 @@ async function main() {
   addEventListener("pointermove", (e) => { ptr.x = e.clientX / innerWidth; ptr.y = e.clientY / innerHeight; });
   map.on("dragstart", () => { hands = true; });
 
+  let stageOn = true; new IntersectionObserver(([e]) => { stageOn = e.isIntersecting; }).observe(stage);
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; frameNo++;
     if (APP) h = nowH();
@@ -1116,7 +1149,7 @@ async function main() {
       const b = -10 + (ptr.x - 0.5) * 16 + Math.sin(now / 9000) * 3, p = 50 - (ptr.y - 0.5) * 9;
       map.jumpTo({ bearing: map.getBearing() + (b - map.getBearing()) * 0.04, pitch: map.getPitch() + (p - map.getPitch()) * 0.04 });
     }
-    if (!document.hidden && (!phone() || frameNo % 2 === 0)) render(now);
+    if (!document.hidden && stageOn && frameNo % (APP ? (phone() ? 4 : 2) : phone() ? 2 : 1) === 0) render(now);
     if (!document.hidden && frameNo % 2 === 0) hud();
     requestAnimationFrame(frame);
   }
