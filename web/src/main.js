@@ -421,7 +421,7 @@ async function main() {
     const sr = D.summary.salesShare.map((v, i) => v / HOURS[i]), fr = D.summary.flowShare.map((v, i) => v / HOURS[i]);
     const p = rateAt(fr, h) / fr[EVE], s = rateAt(sr, h) / sr[EVE];
     $("mPeople").textContent = `${Math.round(p * 100)}%`; $("mSales").textContent = `${Math.round(s * 100)}%`;
-    $("barPeople").style.width = `${Math.min(100, p * 100)}%`; $("mPeople").closest(".meters")?.classList.toggle("dawn", !APP && hh < 6); $("barSales").style.width = `${Math.min(100, s * 100)}%`;
+    $("barPeople").style.width = `${Math.min(100, p * 100)}%`; $("mPeople").closest(".meters")?.classList.toggle("dawn", !APP && hh >= 1 && hh < 6); $("barSales").style.width = `${Math.min(100, s * 100)}%`;
     const c = mapMode() === "city" ? cityCaption() : captionFor(h, D.summary);
     if ($("caption").dataset.c !== c) { $("caption").dataset.c = c; $("caption").innerHTML = c; }
     const dk = dayOf(h); paintDay(dk);

@@ -1109,7 +1109,7 @@ html:not(.intro-show) .intro { display: none !important; }
 .toast { bottom: calc(28px + env(safe-area-inset-bottom)); }
 .app-owner .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 
-/* 새벽(0~6시)에는 저녁 대비 미터를 숨긴다: 길단위인구 추정이 새벽에도 높게 나와 오해를 부른다 */
+/* 새벽(1~6시)에는 저녁 대비 미터를 숨긴다: 길단위인구 추정이 새벽에도 높게 나와 오해를 부른다 */
 .meters { transition: opacity .5s; } .meters.dawn { opacity: 0; pointer-events: none; }
 /* 휴대폰: 사장님 앱의 열기 버튼을 첫 화면부터 아래에 고정해, 스크롤하지 않아도 바로 누를 수 있게 한다 */
 @media (max-width: 959px) {
