@@ -374,11 +374,14 @@ async function main() {
         getFillColor: (x) => [...x.rgb, mode === "late" ? (day ? 110 : 140) : (day ? 70 : 95)], getLineColor: (x) => [...x.rgb, 230], lineWidthUnits: "pixels", getLineWidth: 1.5,
         radiusUnits: "meters", radiusMinPixels: mode === "late" ? 14 : 9, radiusMaxPixels: 110, updateTriggers: { getRadius: [now, mode], getFillColor: [day, mode] } }),
       // 골목예보 골목: 실제 길을 따라 선을 긋는다
+      new PathLayer({ id: "alley-mine", data: APP === "owner" ? OWNERS.filter((o) => o.path && o.area === ownerArea && !opens.byArea[o.area]?.ok) : [], parameters: { ...additive, depthCompare: "always" }, getPath: (o) => o.path, getColor: [80, 140, 255, 70],
+        widthUnits: "meters", getWidth: 46, widthMinPixels: 10, capRounded: true, jointRounded: true }),
       new PathLayer({ id: "alley-glow", data: APP ? OWNERS.filter((o) => o.path && opens.byArea[o.area]?.ok) : [], parameters: { ...additive, depthCompare: "always" }, getPath: (o) => o.path, getColor: [255, 180, 80, 90 + 50 * pulse],
         widthUnits: "meters", getWidth: 46, widthMinPixels: 10, capRounded: true, jointRounded: true, updateTriggers: { getColor: now } }),
       new PathLayer({ id: "alley", data: APP ? OWNERS.filter((o) => o.path) : [], parameters: { depthWriteEnabled: false, depthCompare: "always" }, getPath: (o) => o.path,
-        getColor: (o) => { const a = opens.byArea[o.area]; return a?.ok ? [255, 190, 90, 255] : a?.n ? [49, 110, 246, 245] : [140, 205, 255, 220]; }, // 열림 주황 · 모으는 중 파랑 · 아직 하늘색 widthUnits: "meters", getWidth: 12, widthMinPixels: 3, capRounded: true, jointRounded: true,
-        pickable: true, onClick: ({ object }) => object && APP === "citizen" && (openAlley = object.area, drawLate(), fly({ center: object.ll, zoom: innerWidth < 960 ? 15.3 : 16, pitch: 35 })), updateTriggers: { getColor: [JSON.stringify(opens.byArea)] } }),
+        getColor: (o) => { const a = opens.byArea[o.area]; return a?.ok ? [255, 190, 90, 255] : a?.n ? [49, 110, 246, 245] : [140, 205, 255, 220]; }, // 열림 주황 · 모으는 중 파랑 · 아직 하늘색
+        widthUnits: "meters", getWidth: (o) => (mode === "owner" && o.area === ownerArea ? 18 : 12), widthMinPixels: 3, capRounded: true, jointRounded: true,
+        pickable: true, onClick: ({ object }) => object && APP === "citizen" && (openAlley = object.area, drawLate(), fly({ center: object.ll, zoom: innerWidth < 960 ? 15.3 : 16, pitch: 35 })), updateTriggers: { getColor: [JSON.stringify(opens.byArea)], getWidth: [mode, ownerArea] } }),
       new ScatterplotLayer({ id: "open", data: mode === "late" || mode === "owner" || mode === "biz" ? openDs : [], parameters: additive, stroked: true, filled: true, getPosition: (o) => o.ll,
         getRadius: (o) => (260 + 120 * Math.sqrt(o.n)) * (1 + 0.35 * pulse), getFillColor: [255, 190, 90, 70], getLineColor: [255, 214, 140, 255 * (1 - 0.5 * pulse)],
         lineWidthUnits: "pixels", getLineWidth: 2.5, radiusUnits: "meters", radiusMinPixels: 10, radiusMaxPixels: 80, updateTriggers: { getRadius: now, getLineColor: now } }),
@@ -707,7 +710,15 @@ async function main() {
     } catch (e) { btn.disabled = false; btn.textContent = "지금은 보낼 수 없어요. 다시 눌러 주세요"; }
   }
   function tweenTo(to, sec) { if (APP) return; tween = { from: h, to, t0: performance.now(), ms: calm ? 1 : sec * 1000 }; setPlaying(false); }
-  function flyOwner() { const o = OWNERS.find((x) => x.area === ownerArea), me = SHOPS[o.area].find((x) => x[0] === ownerShopOf(o.area)); fly({ center: me && innerWidth >= 960 ? shopLL(o, me) : o.path ? along(o.path, 0.32).p : o.ll, zoom: innerWidth < 960 ? 15.6 : 15.9, pitch: 35, bearing: 0 }); drawPins(); }
+  function flyOwner() {
+    const o = OWNERS.find((x) => x.area === ownerArea);
+    if (o.path) {
+      const xs = o.path.map((p) => p[0]), ys = o.path.map((p) => p[1]), wide = innerWidth >= 960;
+      const cam = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: wide ? { top: 150, bottom: 110, left: 130, right: 130 } : { top: 110, bottom: 60, left: 40, right: 40 }, bearing: 0 });
+      if (cam) { fly({ center: cam.center, zoom: Math.min(16.2, cam.zoom), pitch: 30, bearing: 0 }); drawPins(); return; }
+    }
+    fly({ center: o.ll, zoom: innerWidth < 960 ? 15.6 : 15.9, pitch: 35, bearing: 0 }); drawPins();
+  }
 
   // 장면
   const pins = [];
@@ -721,9 +732,12 @@ async function main() {
   function drawPins() {
     const sig = JSON.stringify([mode, shopZoom, opens.byArea, myKeys, ownerArea, (live?.areas || []).map((x) => x.congest), trend, until]);
     if (sig === pinSig && pins.length) return; pinSig = sig;
-    const lg = $("mapLegend"), lgOn = APP && ((mode === "late" && !shopZoom) || (mode === "owner" && !shopZoom));
+    const lg = $("mapLegend"), lgOn = APP && ((mode === "late" && !shopZoom) || mode === "owner");
     lg.classList.toggle("on", !!lgOn);
-    if (lgOn) lg.innerHTML = mode === "late" ? `${dot("여유")}여유 ${dot("보통")}보통 ${dot("약간 붐빔")}약간 붐빔 ${dot("붐빔")}붐빔` : (Object.values(trend).some((t) => t.d != null) ? `<i class="cdot" style="background:#3182f6"></i>사람 늘어남 <i class="cdot c4"></i>줄어듦 · 지난주 같은 요일 대비` : "주변 장소의 지금 사람");
+    const oa = OWNERS.find((x) => x.area === ownerArea), aa = opens.byArea[ownerArea], n0 = aa?.n || 0;
+    lg.classList.toggle("mine", mode === "owner");
+    if (lgOn && mode === "owner") lg.innerHTML = `<i class="ln ${aa?.ok ? "lit" : ""}"></i><b>우리 골목 · ${oa?.street || oa?.label}</b><span>${aa?.ok ? `${hm(aa.latest)}까지 함께 열어요` : `이웃 ${n0}곳 함께 · ${Qn() - n0}곳 더 모이면 열려요`}</span>`;
+    else if (lgOn) lg.innerHTML = mode === "late" ? `${dot("여유")}여유 ${dot("보통")}보통 ${dot("약간 붐빔")}약간 붐빔 ${dot("붐빔")}붐빔` : (Object.values(trend).some((t) => t.d != null) ? `<i class="cdot" style="background:#3182f6"></i>사람 늘어남 <i class="cdot c4"></i>줄어듦 · 지난주 같은 요일 대비` : "주변 장소의 지금 사람");
     pins.splice(0).forEach((p) => p.remove());
     const pin = (ll, html, cls, onclick, anchor = "center") => { const el = document.createElement("div"); el.className = `pin ${cls}`; el.innerHTML = html; if (onclick) el.onclick = (e) => { e.stopPropagation(); onclick(); }; pins.push(new maplibregl.Marker({ element: el, anchor }).setLngLat(ll).addTo(map)); };
     if (mode === "pick") {

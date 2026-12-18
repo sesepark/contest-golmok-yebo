@@ -22,7 +22,10 @@ export function runIntro(dataPromise, target) {
   const size = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
   size(); addEventListener("resize", size);
   let pts = null, done = false;
-  const t0 = performance.now(), DUR = 4600;
+  // 시간은 화면이 실제로 그려진 만큼만 흐른다: 데이터가 오기 전에는 멈춰 있고(최대 6초),
+  // 지도·데이터 준비로 화면이 잠깐 멈춰도 그 사이를 건너뛰지 않는다(한 번에 최대 50ms)
+  const DUR = 5200, tStart = performance.now();
+  let acc = 0, last = null;
   const keyP = document.getElementById("keyP"), keyS = document.getElementById("keyS");
   let aP = null, aS = null;
 
@@ -42,7 +45,9 @@ export function runIntro(dataPromise, target) {
   const clock = document.getElementById("introClock");
   function draw(now) {
     if (done) return;
-    const t = (now - t0) / DUR, W = cv.width, H = cv.height;
+    const dt = last == null ? 0 : Math.min(50, now - last); last = now;
+    if (pts || now - tStart > 6000) acc += dt;
+    const t = acc / DUR, W = cv.width, H = cv.height;
     ctx.clearRect(0, 0, W, H);
     // 20:00 → 23:00. 처음 1초는 색 설명을 읽을 시간
     const k = Math.min(1, Math.max(0, (t - 0.3) / 0.5)), e = k * k * (3 - 2 * k);
@@ -100,8 +105,11 @@ export function runIntro(dataPromise, target) {
   }
   const skip = () => finish();
   document.getElementById("introSkip").onclick = skip;
-  el.addEventListener("pointerdown", (e) => { if (e.target.id !== "introSkip") skip(); });
+  // 실수로 닿은 것에는 넘어가지 않는다: 1.2초가 지난 뒤의 탭이나 분명한 스크롤만
+  const ready = () => performance.now() - tStart > 1200;
+  el.addEventListener("pointerdown", (e) => { if (e.target.id !== "introSkip" && ready()) skip(); });
   addEventListener("keydown", function k(e) { if (["Escape", "Enter", " "].includes(e.key)) { skip(); removeEventListener("keydown", k); } });
-  addEventListener("wheel", skip, { once: true, passive: true });
+  let wsum = 0;
+  addEventListener("wheel", function w(e) { if (!ready()) return; wsum += Math.abs(e.deltaY); if (wsum > 160) { skip(); removeEventListener("wheel", w); } }, { passive: true });
   return p;
 }

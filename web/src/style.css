@@ -735,3 +735,12 @@ details.crit h6 { margin: 14px 0 6px; font-size: 13px; font-weight: 800; color: 
 .o-why { margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .o-money .o-why span { padding: 5px 9px; border-radius: 99px; background: rgba(255,255,255,.75); font-size: 12px; font-weight: 700; color: #4e5968; }
 .o-money .o-why b { display: inline; margin: 0; letter-spacing: 0; font-weight: 800; font-size: 12px; color: #191f28; }
+/* 사장님 화면: 우리 골목 이름표 */
+
+
+
+.maplegend.mine { gap: 8px; }
+.maplegend.mine b { font-weight: 900; color: #191f28; }
+.maplegend.mine span { color: #4e5968; }
+.maplegend .ln { width: 18px; height: 5px; border-radius: 9px; background: #316ef6; box-shadow: 0 0 8px rgba(49,110,246,.7); }
+.maplegend .ln.lit { background: #ffbe5a; box-shadow: 0 0 8px rgba(255,170,60,.8); }
