@@ -79,7 +79,7 @@ function captionFor(h, S) {
   if (x >= 14 && x < 17) return `오후 4시. 골목예보가 사장님께 <em class="p">오늘 밤 예보</em>를 보냅니다.`;
   if (h < 20.2) return `저녁 7시. 거리도 가게도 <em>붐비는</em> 시간입니다.<small>기둥은 가게 매출, 푸른 빛은 거리의 사람</small>`;
   if (h < 21.6) return `밤 9시. <em>가게 불</em>이 꺼지기 시작합니다.`;
-  if (h < 24) return `사람은 저녁의 <em class="p">${keepF}%</em>가 남았는데, 매출은 <em>${keepS}%</em>만 남았습니다.<small><em class="g">붉은 고리</em>가 서울 밤의 빈칸입니다</small>`;
+  if (h < 24) return `사람은 저녁의 <em class="p">${keepF}%</em>인데, 매출은 <em>${keepS}%</em>만 발생합니다.<small><em class="g">붉은 고리</em>가 서울 밤의 빈칸입니다</small>`;
   if (h % 24 < 3) return `자정. 불이 남은 곳은 <em>홍대, 강남, 건대, 이태원</em> 몇 곳뿐입니다.`;
   return `새벽. 서울 가게 매출은 저녁의 <em>${dawnS}%</em>입니다.`;
 }
@@ -92,7 +92,7 @@ function cardHTML(d, S, wishCount) {
   const pts = d.fShare.map((v, i) => `${pad + i * bw + bw / 2},${y(v / HOURS[i])}`).join(" ");
   const labels = BAND_LABEL.map((b, i) => `<text x="${pad + i * bw + bw / 2}" y="${H - 4}" text-anchor="middle" font-size="9" font-weight="700" fill="#8a9099">${b.replace("시", "")}</text>`).join("");
   const note = d.sleep > 0
-    ? `밤 9시 이후 이 골목을 지나는 사람이 서울 중간 수준만큼만 써도 한 해 <b class="c-gap">${won(d.sleep)} 원</b>의 매출이 더 생깁니다.`
+    ? `밤 9시 이후 이 골목의 사람 1명당 매출이 서울 상권의 중간 수준만 돼도, 한 해 <b class="c-gap">${won(d.sleep)} 원</b>의 매출이 더 생깁니다.`
     : `밤 9시 이후에도 저녁의 흐름이 이어지는 골목입니다. 서울 중간 수준(${Math.round(S.medianKeep * 100)}%)보다 밤 매출이 잘 버팁니다.`;
   return `
     <button class="close" aria-label="닫기">×</button>
@@ -146,17 +146,31 @@ function buildStory(D) {
     </svg>
     <p class="fine">2021년은 영업시간 제한이 있던 해입니다. 전통시장은 같은 기간 ${ys.map((v) => (v.byType["전통시장"] * 100).toFixed(1)).join(" → ")}%.</p>`;
 
+  // 달빛야장 2기 후보: 1기와 같은 잣대로 비교해 후보가 왜 타당한지 보여 준다
+  function pickCompare() {
+    const E = NIGHT - 1, avgOf = (L, f) => L.reduce((t, d) => t + f(d), 0) / L.length;
+    const one = D.moon.sites.map((m) => D.byId.get(m.district)), two = D.gaps.slice(0, 10);
+    const rows = [["1기 6곳", one, "m"], ["2기 후보 10곳", two, "g"]].map(([name, L, c]) => ({ name, c,
+      ppl: avgOf(L, (d) => d.fShare[NIGHT] / 3 / (d.fShare[E] / 4)), sal: avgOf(L, (d) => d.sShare[NIGHT] / 3 / (d.sShare[E] / 4)), room: avgOf(L, (d) => d.sleepFood) }));
+    const bar = (v, cls) => `<span class="cbar ${cls}"><i style="width:${Math.min(100, v * 100).toFixed(0)}%"></i><b>${Math.round(v * 100)}%</b></span>`;
+    return `<div class="compare glass light reveal">
+      <h4>1기와 같은 잣대로 재 보면</h4>
+      <div class="crow chead"><span></span><span>밤 사람<small>저녁 대비</small></span><span>밤 매출<small>저녁 대비</small></span><span>늘릴 수 있는 밤 외식 매출<small>한 곳 평균, 1년</small></span></div>
+      ${rows.map((r) => `<div class="crow ${r.c}"><span class="cname">${r.name}</span>${bar(r.ppl, "p")}${bar(r.sal, "s")}<span class="croom">${(r.room / 1e8).toFixed(1)}억 원</span></div>`).join("")}
+      <p>1기는 밤에도 매출이 저녁의 ${Math.round(rows[0].sal * 100)}%가 나오는 골목이라 더 늘릴 여지가 작습니다. 2기 후보는 사람은 비슷하게 있는데 매출은 ${Math.round(rows[1].sal * 100)}%에 그쳐, 늘릴 수 있는 매출이 한 곳에 ${Math.round(rows[1].room / rows[0].room)}배 큽니다.</p>
+    </div>`;
+  }
   // 달빛야장 2기 후보
   const avg = S.salesShare[NIGHT];
-  $("pickLead").innerHTML = `1기 6곳은 대부분 이미 밤이 밝은 골목이었고, 시범 운영에서 매출이 최대 32% 늘었습니다(서울시, 2026-12-15). 서울 상권의 밤 9시 이후 매출 비중은 평균 <b>${pct(avg, 1)}</b>입니다. 2기 10곳은 저녁엔 붐비고 밤에도 사람이 남는데 문 연 가게가 적은 골목에서 고르자는 제안입니다.`;
+  $("pickLead").innerHTML = `1기 6곳은 대부분 이미 밤이 밝은 골목이었고, 시범 운영에서 매출이 건대 32%, 사당 20%, 신사 5% 늘었습니다. 서울 상권의 밤 9시 이후 매출 비중은 평균 <b>${pct(avg, 1)}</b>입니다. 2기 10곳은 밤에도 사람은 많은데 문 연 가게가 적은 골목에서 고르자는 제안입니다.`;
   const li = (d, i) => `<li data-id="${d.id}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${won(d.sleepFood)}<small>잠자는 밤 매출</small></span></li>`;
   const moonLi = D.moon.sites.map((m) => { const d = D.byId.get(m.district); return `<li class="m" data-id="${d.id}"><span class="n">☾</span><span><b>${m.name}</b><small>${m.gu}${m.match === "추정" ? " · 가장 가까운 상권 기준" : ""}${m.pilot ? ` · 시범 매출 ${m.pilot}` : ""}</small></span><span class="v">${pct(d.sShare[NIGHT], 1)}<small>밤 9시 이후 매출</small></span></li>`; }).join("");
   $("pickBody").innerHTML = `
-    <h4 class="sub">2기 후보 10곳 · 밤에도 사람은 남는데 외식 매출이 적은 골목</h4>
+    ${pickCompare()}
+    <h4 class="sub">2기 후보 10곳 · 밤에도 사람은 많은데 외식 매출이 적은 골목</h4>
     <ol class="rank reveal">${D.gaps.slice(0, 10).map(li).join("")}</ol>
     <h4 class="sub">1기 달빛야장 6곳</h4>
-    <ol class="rank reveal">${moonLi}</ol>
-    <p class="fine">잠자는 밤 매출: 저녁(17~21시) 외식 매출이 밤 유동인구만큼, 서울 중간 수준 비율로 이어졌을 때의 매출에서 실제 밤(21~24시) 외식 매출을 뺀 값입니다. 2025년 한 해 추정이며, 야장 구역과 상권 경계는 정확히 같지 않습니다.</p>`;
+    <ol class="rank reveal">${moonLi}</ol>`;
 
   $("bizBody").innerHTML = `
     <div class="bizgrid">
@@ -179,6 +193,8 @@ function buildStory(D) {
       <tr><td>상권별 시간대 유동인구</td><td>길단위인구-상권(OA-15568)</td><td>거리의 사람, 빈칸 계산</td></tr>
       <tr><td>상권 경계 ${S.districts.toLocaleString()}곳</td><td>영역-상권(OA-15560)</td><td>지도</td></tr>
       <tr><td>실시간 인구·카드 결제</td><td>실시간 도시데이터(OA-21285): KT 인구, 신한카드 결제</td><td>오늘 밤 성수, 사장님 예보. 5분마다 직접 기록</td></tr>
+      <tr><td>한 골목 그림</td><td>Google Gemini(Nano Banana) 생성</td><td>설명용 예시 장면. 저녁 8시·밤 11시 두 장을 만들어 가게 불빛만 레이어로 분리</td></tr>
+      <tr><td>1기 시범 성과</td><td>서울시 발표(2026-12-15)</td><td>운영 직전 같은 요일 대비 매출: 건대 +32%, 사당 +20%, 신사 +5%</td></tr>
       <tr><td>오늘의 공연·행사</td><td>문화행사 정보(OA-15486)</td><td>사장님 예보의 '근처 행사가 끝나는 시각'. 행사 시간은 글로 적혀 있어 끝나는 시각은 추정</td></tr>
       <tr><td>가게 열림·닫힘</td><td>골목 불빛 조사(직접 걸으며 기록)</td><td>영업시간은 공공데이터에 없어 직접 셉니다</td></tr>
       <tr><td>달빛야장 시범 결과</td><td>서울시 보도자료 2026-12-15</td><td>1기 6곳, 매출 최대 32% 증가</td></tr>
@@ -375,7 +391,7 @@ async function main() {
     const eve = Math.max(0, ...fc.filter((f) => hr(f) >= 17 && hr(f) <= 20).map((f) => f.max), hr({ t: rec.pTime || "0000-00-00 00" }) >= 17 && hr({ t: rec.pTime || "0000-00-00 00" }) <= 20 ? rec.pMax || 0 : 0);
     const keep = f22 && eve ? f22.max / eve : null, night = d.sShare[NIGHT], avg = D.summary.salesShare[NIGHT];
     const worth = keep != null ? keep >= 0.5 && night < avg : night < avg;
-    const head = f22 ? `오늘 밤 ${hr(f22)}시, ${o.label}에 <span class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</span>이 남습니다` : `오늘 밤에도 ${o.label}에는 사람이 남습니다`;
+    const head = f22 ? `오늘 밤 ${hr(f22)}시, ${o.label}에 <span class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</span>이 예상됩니다` : `오늘 밤에도 ${o.label}에는 사람이 많을 것으로 예상됩니다`;
     const ev = events.filter((e) => e.area === o.area && e.end).sort((a, b) => a.km - b.km).slice(0, 2);
     const key = myKeys[o.area], done = !!key;
     $("ownerBody").innerHTML = `
@@ -385,8 +401,8 @@ async function main() {
         <div class="noti glass light ${done ? "done" : ""}">
           <div class="from"><span class="lamp"></span>골목예보 · 오늘 밤 예보</div>
           <h5>${done ? `오늘 ${key.until}까지 엽니다` : head}</h5>
-          ${done ? `<p>시민 지도의 '오늘 늦게까지 여는 골목'에 ${o.label}이 켜졌습니다. 내일 아침에 어젯밤 결제가 저녁보다 얼마나 남았는지 알려 드릴게요.</p>`
-            : `<p>${keep != null ? `밤 10시에도 저녁 사람의 <b class="c-people">${Math.round(keep * 100)}%</b>가 남습니다. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐입니다(서울 평균 ${pct(avg, 1)}).</p>
+          ${done ? `<p>시민 지도의 '오늘 늦게까지 여는 골목'에 ${o.label}이 켜졌습니다. 내일 아침, 오늘 밤 카드 결제가 지난주 같은 요일보다 얼마나 늘었는지 알려 드릴게요.</p>`
+            : `<p>${keep != null ? `밤 10시에도 저녁 인구의 <b class="c-people">${Math.round(keep * 100)}%</b> 수준이 예상됩니다. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐입니다(서울 평균 ${pct(avg, 1)}).</p>
           <p class="verdict ${worth ? "go" : ""}">${worth ? "오늘은 한 시간 더 열어 볼 만한 밤입니다" : "오늘은 평소대로 닫아도 되는 밤입니다"}</p>`}
           ${fc.length ? `<div class="bars">${fc.slice(0, 10).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${hr(f)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
           <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없습니다</span>`}</div>
@@ -394,7 +410,7 @@ async function main() {
             : `<div class="untl"><span>오늘 마감</span>${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${u}</button>`).join("")}</div>
           <button class="btn" type="button" id="ownerOpen">오늘 한 시간 더 열기</button>`}
         </div>
-        <p class="fine">${live?.src ? `${live.src}, 문화행사 정보 기준. ` : ""}시연 화면입니다. 실제로는 상인회 단위로 알림이 갑니다.</p>
+        <p class="fine">시연 화면입니다. 실제로는 상인회 단위로 알림이 갑니다.</p>
       </div></div>`;
     const B = $("ownerBody");
     B.querySelectorAll(".seg button").forEach((b) => { b.onclick = () => { ownerArea = b.dataset.area; drawOwner(); flyOwner(); }; });

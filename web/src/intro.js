@@ -21,7 +21,9 @@ export function runIntro(dataPromise, target) {
   const size = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
   size(); addEventListener("resize", size);
   let pts = null, done = false;
-  const t0 = performance.now(), DUR = 3600;
+  const t0 = performance.now(), DUR = 4600;
+  const keyP = document.getElementById("keyP"), keyS = document.getElementById("keyS");
+  let aP = null, aS = null;
 
   dataPromise.then((D) => {
     const ds = D.districts, lon = ds.map((d) => d.lon), lat = ds.map((d) => d.lat);
@@ -30,6 +32,10 @@ export function runIntro(dataPromise, target) {
       const eve = d.sr[4], night = d.sr[5], fe = d.fr[4], fn = d.fr[5];
       return { u: (d.lon - x0) / (x1 - x0), v: 1 - (d.lat - y0) / (y1 - y0), s: Math.sqrt(d.srMax / D.maxSr), keep: eve ? Math.min(1, night / eve) : 0, fkeep: fe ? Math.min(1, fn / fe) : 0, f: Math.sqrt(d.frMax / D.maxFr), r: Math.random() };
     });
+    // 설명 화살표를 붙일 점: 왼쪽에서 매출이 가장 큰 곳, 오른쪽에서 사람이 가장 많은 곳
+    const best = (f, ok) => pts.reduce((b, q) => (ok(q) && (!b || f(q) > f(b)) ? q : b), null);
+    aS = best((q) => q.s, (q) => q.u > 0.08 && q.u < 0.3 && q.v > 0.62 && q.v < 0.85);
+    aP = best((q) => q.f, (q) => q.u > 0.84 && q.u < 0.97 && q.v > 0.35 && q.v < 0.62);
   }).catch(() => {});
 
   const clock = document.getElementById("introClock");
@@ -37,8 +43,8 @@ export function runIntro(dataPromise, target) {
     if (done) return;
     const t = (now - t0) / DUR, W = cv.width, H = cv.height;
     ctx.clearRect(0, 0, W, H);
-    // 20:00 → 23:00 (0.15 ~ 0.7 구간)
-    const k = Math.min(1, Math.max(0, (t - 0.22) / 0.6)), e = k * k * (3 - 2 * k);
+    // 20:00 → 23:00. 처음 1초는 색 설명을 읽을 시간
+    const k = Math.min(1, Math.max(0, (t - 0.3) / 0.5)), e = k * k * (3 - 2 * k);
     const mins = 20 * 60 + Math.round(e * 180);
     clock.textContent = `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60 - (mins % 10)).padStart(2, "0")}`;
     if (pts) {
@@ -58,6 +64,21 @@ export function runIntro(dataPromise, target) {
         if (a > 0.02) { ctx.fillStyle = `rgba(255,170,70,${a})`; ctx.beginPath(); ctx.arc(x, y, (1.8 + 5 * p.s) * dpr, 0, 6.283); ctx.fill(); }
       }
       ctx.globalCompositeOperation = "source-over";
+      // 색 설명: 글자 칩에서 실제 점까지 화살표
+      const ka = Math.min(1, Math.max(0, (t - 0.06) / 0.1)) * (1 - Math.min(1, Math.max(0, (t - 0.88) / 0.08)));
+      for (const [q, chip, dir] of [[aS, keyS, -1], [aP, keyP, 1]]) {
+        if (!q) continue;
+        const x = ox + q.u * s * 1.2, y = oy + q.v * s * 0.86;
+        const cx = x / dpr + dir * 130, cy = y / dpr + (dir < 0 ? 70 : -70);
+        chip.style.opacity = ka; chip.style.transform = `translate(${cx}px, ${cy}px) translate(${dir < 0 ? "-100%" : "0"}, -50%)`;
+        const sx = cx * dpr, sy = (cy + (dir < 0 ? -16 : 16)) * dpr, ex = x - dir * 10 * dpr, ey = y - 12 * dpr;
+        ctx.strokeStyle = `rgba(255,255,255,${0.85 * ka})`; ctx.lineWidth = 2 * dpr; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx, ey, ex, ey); ctx.stroke();
+        const ang = Math.atan2(ey - ey, ex - sx), hl = 9 * dpr;
+        ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - Math.cos(ang - 0.5) * hl, ey - Math.sin(ang - 0.5) * hl);
+        ctx.moveTo(ex, ey); ctx.lineTo(ex - Math.cos(ang + 0.5) * hl, ey - Math.sin(ang + 0.5) * hl); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${0.9 * ka})`; ctx.beginPath(); ctx.arc(x, y, (10 + 4 * Math.sin(now / 160)) * dpr, 0, 6.283); ctx.stroke();
+      }
     }
     if (t < 1) requestAnimationFrame(draw); else finish();
   }

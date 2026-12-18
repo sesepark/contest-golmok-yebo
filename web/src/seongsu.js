@@ -109,5 +109,5 @@ export async function seongsuHTML() {
   return `
     ${blocks}
     ${survey}
-    <p class="fine">자료: 서울 실시간 도시데이터(OA-21285)의 실시간 인구(KT)와 실시간 상권(신한카드 결제), 5분 간격으로 기록. 결제 건수는 앞뒤 30분 평균. ${N.source === "snapshot" ? "지금은 서버에 닿지 않아 저장해 둔 기록을 보여 줍니다." : "실시간 연결됨."}</p>`;
+    <p class="fine">${N.source === "snapshot" ? "지금은 서버에 닿지 않아 저장해 둔 기록을 보여 줍니다." : "실시간 연결됨 · 5분마다 갱신"}</p>`;
 }
