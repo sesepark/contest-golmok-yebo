@@ -4,7 +4,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function shouldIntro() {
   const q = new URLSearchParams(location.search);
-  if (q.get("app") || import.meta.env.VITE_TOSS === "1") return false;
+  if (import.meta.env.VITE_TOSS === "1") return false;
   if (q.get("intro") === "1") return true;
   if (q.get("intro") === "0" || calm) return false;
   try { return !sessionStorage.getItem("gy-intro"); } catch { return true; }
@@ -90,7 +90,7 @@ export function runIntro(dataPromise, target) {
   function finish() {
     if (done) return; done = true;
     // 달 자리로 걷힌다
-    const r = target?.getBoundingClientRect?.();
+    const r0 = target?.getBoundingClientRect?.(), r = r0 && r0.width ? r0 : null;
     const cx = r ? r.left + r.width / 2 : innerWidth / 2, cy = r ? r.top + r.height / 2 : 80;
     el.style.setProperty("--cx", `${cx}px`); el.style.setProperty("--cy", `${cy}px`);
     el.classList.add("out");

@@ -2,7 +2,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
 import maplibregl from "maplibre-gl";
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { GeoJsonLayer, ScatterplotLayer, PathLayer } from "@deck.gl/layers";
 import { seongsuHTML, nightWindow, api, getJSON } from "./seongsu.js";
 import { initGlass } from "./glass.js";
 import { runIntro } from "./intro.js";
@@ -16,9 +16,9 @@ const T0 = 6, T1 = 30, START = 18; // 아침 6시 → 다음 날 6시, 처음엔
 const LOOP_SECONDS = 48;
 // 사장님이 고르는 골목: 서버의 장소 이름, 화면 이름, 상권 id
 const OWNERS = [
-  { area: "성수카페거리", label: "성수 카페거리", sub: "대회장 앞", id: "3110131", ll: [127.0534, 37.5426] },
-  { area: "건대입구역", label: "건대입구", sub: "달빛야장 1기", id: "3120053", ll: [127.0701, 37.5403] },
-  { area: "잠실새내역", label: "잠실새내", sub: "예선 1단계", id: "3120225", ll: [127.0826, 37.5105] },
+  { area: "성수카페거리", label: "성수 카페거리", sub: "대회장 앞", id: "3110131", ll: [127.0534, 37.5426], anchor: "right" },
+  { area: "건대입구역", label: "건대입구", sub: "달빛야장 1기", id: "3120053", ll: [127.0701, 37.5403], anchor: "left" },
+  { area: "잠실새내역", label: "잠실새내", sub: "예선 1단계", id: "3120225", ll: [127.0826, 37.5105], anchor: "left" },
 ];
 const UNTIL = ["23:00", "24:00", "01:00", "02:00"];
 // 서울시 실시간 도시데이터 장소(대략의 중심점). 혼잡도는 서울시가 주는 4단계를 그대로 기호 하나로 보여 준다.
@@ -35,15 +35,30 @@ const CRANK = { "붐빔": 0, "약간 붐빔": 1, "보통": 2, "여유": 3 };
 const COUPON = 10; // 골목이 확정되면 예약 손님에게 주는 할인(%)
 // 시범 운영용 예시 가게(실제 가게가 아님). 골목에 약속이 n곳 모이면 앞에서부터 n곳이 '함께 열어요'가 된다
 const SHOPS = {
-  "성수카페거리": [["연무장 국밥", "한식", "🍲"], ["뚝섬 한식당", "한식", "🍚"], ["밤 카페 숲", "카페", "☕"], ["성수 로스터리", "카페", "☕"], ["성수 이자카야", "주점", "🍶"], ["작은 와인바", "주점", "🍷"]],
-  "건대입구역": [["건대 감자탕", "한식", "🍲"], ["화양 닭갈비", "한식", "🍗"], ["커먼 카페", "카페", "☕"], ["건대 디저트", "카페", "🍰"], ["달빛 포차", "주점", "🍢"], ["화양 맥주집", "주점", "🍺"]],
-  "잠실새내역": [["새내 순대국", "한식", "🍲"], ["먹자골목 고깃집", "한식", "🥩"], ["새내 카페", "카페", "☕"], ["새내 디저트", "카페", "🍰"], ["야구 끝 치킨", "주점", "🍗"], ["새내 호프", "주점", "🍺"]],
+  "성수카페거리": [["연무장 국밥", "한식", "21:00", [-90, 30]], ["뚝섬 한식당", "한식", "21:30", [60, 80]], ["밤 카페 숲", "카페", "22:00", [130, -20]], ["성수 로스터리", "카페", "21:00", [-30, -90]], ["성수 이자카야", "주점", "24:00", [-170, -40]], ["작은 와인바", "주점", "23:00", [20, 150]]],
+  "건대입구역": [["건대 감자탕", "한식", "23:00", [-80, 40]], ["화양 닭갈비", "한식", "22:00", [70, 90]], ["커먼 카페", "카페", "22:00", [140, -10]], ["건대 디저트", "카페", "21:00", [-20, -100]], ["달빛 포차", "주점", "02:00", [-160, -50]], ["화양 맥주집", "주점", "24:00", [30, 160]]],
+  "잠실새내역": [["새내 순대국", "한식", "22:00", [-80, 30]], ["먹자골목 고깃집", "한식", "23:00", [70, 80]], ["새내 카페", "카페", "21:00", [140, -30]], ["새내 디저트", "카페", "21:30", [-20, -100]], ["야구 끝 치킨", "주점", "24:00", [-160, -40]], ["새내 호프", "주점", "24:00", [30, 150]]],
 };
+// 가게 자리: 골목 길(OpenStreetMap, data/alleys.json)을 따라 고르게, 길 양쪽으로 번갈아. 길 자료가 없으면 중심에서 몇 m
+const along = (path, t) => {
+  const seg = path.slice(1).map((p, i) => Math.hypot((p[0] - path[i][0]) * 88000, (p[1] - path[i][1]) * 111000)), tot = seg.reduce((a, b) => a + b, 0);
+  let d = t * tot;
+  for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const k = seg[i] ? Math.min(1, d / seg[i]) : 0, a = path[i], b = path[i + 1]; return { p: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], dx: (b[0] - a[0]) * 88000 / (seg[i] || 1), dy: (b[1] - a[1]) * 111000 / (seg[i] || 1) }; } d -= seg[i]; }
+  return { p: path[0], dx: 1, dy: 0 };
+};
+const shopLL = (o, s) => {
+  if (!o.path) return [o.ll[0] + (s[3][0] * 1.8) / 88000, o.ll[1] + (s[3][1] * 1.8) / 111000];
+  const L = SHOPS[o.area], i = L.indexOf(s), q = along(o.path, (i + 0.5) / L.length), side = i % 2 ? 16 : -16;
+  return [q.p[0] - (q.dy * side) / 88000, q.p[1] + (q.dx * side) / 111000];
+};
+const SHOP_Z = 14.6; // 이보다 가까이 보면 골목 대신 가게가 지도에 뜬다
 const TIMES = [["21:00", "밤 9시"], ["22:00", "밤 10시"], ["23:00", "밤 11시"]];
 const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const hm = (t) => { const [hh, mm] = t.split(":").map(Number); const k = hh % 24; return `${k === 0 ? "밤 12시" : k < 6 ? `새벽 ${k}시` : `밤 ${k > 12 ? k - 12 : k}시`}${mm ? ` ${mm}분` : ""}`; };
 const SEONGSU = "3110131"; // 성수동카페거리
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// 앱 화면의 지도는 지금 한국 시각을 따른다(아침 6시 ~ 다음 날 새벽 6시 축)
+const nowH = () => { const d = new Date(Date.now() + 9 * 3600e3); const x = d.getUTCHours() + d.getUTCMinutes() / 60; return x < 6 ? x + 24 : x; };
 // ?app=owner · ?app=citizen: 이야기 없이 휴대폰 앱 한 화면만 보여 준다
 // ?mock=1: 발표·소개용 예시 화면. 서버에 아무것도 보내지 않고, 이 탭 안에서만 골목·예약·쿠폰이 움직인다
 const MOCK = new URLSearchParams(location.search).get("mock") === "1";
@@ -60,6 +75,7 @@ if (APP) {
   bar.querySelector(".apptabs")?.remove(); bar.querySelector(".appabout")?.remove();
   const lg = bar.querySelector(".logo"); lg.removeAttribute("href"); lg.insertAdjacentHTML("beforeend", `<small class="appkind">${APP === "owner" ? "사장님" : ""}</small>`);
   document.title = APP === "owner" ? "골목예보 · 사장님 앱" : "골목예보 · 시민 앱";
+  document.getElementById("clockTime").textContent = ""; document.getElementById("clockBand").textContent = ""; document.getElementById("clockWord").textContent = "";
   const ch = document.getElementById(APP === "owner" ? "owner" : "late");
   ch.classList.add("app-on");
   ch.querySelector("h2").innerHTML = APP === "owner" ? "사장님, 오늘 밤<br />한 시간 더 열어 볼까요?" : "오늘 밤<br />어디 갈까요?";
@@ -69,6 +85,9 @@ if (APP) {
 }
 
 const $ = (id) => document.getElementById(id);
+// 기기마다 무작위 id: 여러 명이 같은 와이파이로 들어와도 서버의 누르기 제한이 서로 섞이지 않게
+const CID = (() => { try { let v = localStorage.getItem("gy-id"); if (!v) { v = Math.random().toString(36).slice(2, 12); localStorage.setItem("gy-id", v); } return v; } catch { return ""; } })();
+const HDR = { "content-type": "application/json", "x-gy-id": CID };
 const won = (v) => (v >= 1e12 ? `${(v / 1e12).toFixed(1)}조` : `${Math.round(v / 1e8).toLocaleString()}억`);
 const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -94,9 +113,10 @@ const hexRGB = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const mix = (a, b, t) => { const p = hexRGB(a), q = hexRGB(b); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * t)).join(",")})`; };
 
 async function load() {
-  const [districts, geo, summary, moon, trend] = await Promise.all(
-    ["districts.json", "districts.geojson", "summary.json", "moonlight.json", "trend.json"].map((f) => fetch(`${import.meta.env.BASE_URL}data/${f}`).then((r) => r.json()))
+  const [districts, geo, summary, moon, trend, alleys] = await Promise.all(
+    ["districts.json", "districts.geojson", "summary.json", "moonlight.json", "trend.json", "alleys.json"].map((f) => fetch(`${import.meta.env.BASE_URL}data/${f}`).then((r) => r.json()).catch(() => null))
   );
+  for (const o of OWNERS) { const a = alleys?.[o.area]; if (a) { o.path = a.path; o.street = a.name; o.ll = along(a.path, 0.5).p; } }
   const byId = new Map();
   for (const d of districts) {
     d.sr = d.s.map((v, i) => v / HOURS[i]);
@@ -266,7 +286,8 @@ async function main() {
   const map = new maplibregl.Map({
     container: "map", style: "https://tiles.openfreemap.org/styles/dark",
     center: [126.99, 37.548], zoom: 10.4, pitch: 50, bearing: -10, minZoom: 9, maxZoom: 16.5, maxPitch: 70,
-    attributionControl: false, scrollZoom: false, cooperativeGestures: phone(), maxBounds: [[126.4, 37.2], [127.6, 37.9]],
+    attributionControl: false, scrollZoom: false, cooperativeGestures: phone(),
+    locale: { "CooperativeGesturesHandler.MobileHelpText": "두 손가락으로 지도를 움직여요", "CooperativeGesturesHandler.WindowsHelpText": "Ctrl을 누른 채 스크롤하면 확대돼요", "CooperativeGesturesHandler.MacHelpText": "⌘을 누른 채 스크롤하면 확대돼요" }, maxBounds: [[126.4, 37.2], [127.6, 37.9]],
   });
   const paints = []; let dayNow = -1;
   map.on("style.load", () => {
@@ -329,12 +350,12 @@ async function main() {
         getRadius: (d) => 90 + 900 * Math.sqrt(rateAt(d.fr, h) / D.maxFr), getFillColor: (d) => day ? [40, 85, 243, 34 * far * (rateAt(d.fr, h) / d.frMax)] : [120, 165, 255, (14 + 66 * nightBlue) * far * (rateAt(d.fr, h) / d.frMax)],
         radiusUnits: "meters", radiusMaxPixels: 40, updateTriggers: { getRadius: h, getFillColor: [h, far] } }),
       new GeoJsonLayer({ id: "sales", data: feats, extruded: true, pickable: true, material: { ambient: 0.5, diffuse: 0.55, shininess: 4, specularColor: [60, 40, 20] },
-        getElevation: (f) => { const d = D.byId.get(f.properties.id); return (25 + 1500 * Math.sqrt(Math.min(1, d.dens / D.maxDens)) * litOf(d)) * elev; },
+        getElevation: (f) => { const d = D.byId.get(f.properties.id); return (25 + 1500 * Math.sqrt(Math.min(1, d.dens / D.maxDens)) * litOf(d)) * elev * (APP === "citizen" ? 0.4 : 1); },
         getFillColor: (f) => { const d = D.byId.get(f.properties.id); const lit = Math.min(1, litOf(d));
           if (selected === d.id) return [255, 255, 255, 240];
           if (opened.has(d.id)) return [255, 214, 120, 250 * (0.75 + 0.25 * pulse)];
-          return day ? [245, 140 + 40 * lit, 30 + 30 * lit, 10 + 120 * lit * lit] : [255, 128 + 52 * lit, 28 + 50 * lit * lit, 16 + 214 * lit * lit]; },
-        updateTriggers: { getElevation: [h, tk, elev], getFillColor: [h, tk, selected, opened.size, opened.size ? now : 0, day] },
+          const k = (APP === "citizen" ? 0.4 : 1) * (APP && shopZoom ? 0.35 : 1); return day ? [245, 140 + 40 * lit, 30 + 30 * lit, (10 + 120 * lit * lit) * k] : [255, 128 + 52 * lit, 28 + 50 * lit * lit, (16 + 214 * lit * lit) * k]; },
+        updateTriggers: { getElevation: [h, tk, elev], getFillColor: [h, tk, selected, opened.size, opened.size ? now : 0, day, shopZoom] },
         onClick: ({ object }) => object && select(object.properties.id) }),
       new ScatterplotLayer({ id: "gap", data: nightK > 0 && mode !== "late" && mode !== "owner" ? D.gaps : [], parameters: additive, stroked: true, filled: true, getPosition: (d) => [d.lon, d.lat],
         getRadius: (d) => (240 + 520 * Math.sqrt(d.sleepFood / D.gaps[0].sleepFood)) * (0.75 + 0.5 * pulse),
@@ -346,18 +367,32 @@ async function main() {
         getFillColor: [200, 220, 255, mode === "late" ? 120 : 50], getLineColor: [255, 255, 255, mode === "late" ? 230 : 90],
         lineWidthUnits: "pixels", getLineWidth: 2, radiusUnits: "meters", radiusMinPixels: 5, radiusMaxPixels: 60,
         updateTriggers: { getRadius: now, getFillColor: mode, getLineColor: mode } }),
+      // 시민: 서울 실시간 혼잡도 4단계를 장소마다 빛 번짐으로. 사장님: 주변 장소의 1시간 사이 흐름(파랑 늘어남, 빨강 줄어듦)
+      new ScatterplotLayer({ id: "crowd", data: mode === "late" && APP && !shopZoom ? crowd() : mode === "owner" && APP ? nearData() : [], parameters: { depthWriteEnabled: false }, stroked: true, filled: true,
+        getPosition: (x) => PLACE_LL[x.area], getRadius: (x) => (mode === "late" ? 450 + 1300 * Math.sqrt((x.pMax || 0) / 120000) : 220 + 700 * Math.sqrt((x.pMax || 0) / 120000)) * (x.area === ownerArea && mode === "owner" ? 0.6 : 1) * (0.94 + 0.06 * pulse),
+        getFillColor: (x) => [...x.rgb, mode === "late" ? (day ? 110 : 140) : (day ? 70 : 95)], getLineColor: (x) => [...x.rgb, 230], lineWidthUnits: "pixels", getLineWidth: 1.5,
+        radiusUnits: "meters", radiusMinPixels: mode === "late" ? 14 : 9, radiusMaxPixels: 110, updateTriggers: { getRadius: [now, mode], getFillColor: [day, mode] } }),
+      // 골목예보 골목: 실제 길을 따라 선을 긋는다. 열리면 불빛, 모으는 중이면 푸른 선
+      new PathLayer({ id: "alley-glow", data: APP ? OWNERS.filter((o) => o.path && opens.byArea[o.area]?.ok) : [], parameters: { ...additive, depthCompare: "always" }, getPath: (o) => o.path, getColor: [255, 180, 80, 90 + 50 * pulse],
+        widthUnits: "meters", getWidth: 46, widthMinPixels: 10, capRounded: true, jointRounded: true, updateTriggers: { getColor: now } }),
+      new PathLayer({ id: "alley", data: APP ? OWNERS.filter((o) => o.path) : [], parameters: { depthWriteEnabled: false, depthCompare: "always" }, getPath: (o) => o.path,
+        getColor: (o) => (opens.byArea[o.area]?.ok ? [255, 214, 140, 255] : [120, 170, 255, 230]), widthUnits: "meters", getWidth: 12, widthMinPixels: 3, capRounded: true, jointRounded: true,
+        pickable: true, onClick: ({ object }) => object && APP === "citizen" && (openAlley = object.area, drawLate(), fly({ center: object.ll, zoom: 16, pitch: 35 })), updateTriggers: { getColor: [JSON.stringify(opens.byArea)] } }),
       new ScatterplotLayer({ id: "open", data: mode === "late" || mode === "owner" || mode === "biz" ? openDs : [], parameters: additive, stroked: true, filled: true, getPosition: (o) => o.ll,
         getRadius: (o) => (260 + 120 * Math.sqrt(o.n)) * (1 + 0.35 * pulse), getFillColor: [255, 190, 90, 70], getLineColor: [255, 214, 140, 255 * (1 - 0.5 * pulse)],
         lineWidthUnits: "pixels", getLineWidth: 2.5, radiusUnits: "meters", radiusMinPixels: 10, radiusMaxPixels: 80, updateTriggers: { getRadius: now, getLineColor: now } }),
     ] });
   }
 
+  const CRGB = { "여유": [31, 191, 106], "보통": [245, 196, 0], "약간 붐빔": [255, 138, 31], "붐빔": [240, 68, 82] };
+  const crowd = () => (live?.areas || []).filter((x) => PLACE_LL[x.area] && CRGB[x.congest]).map((x) => ({ ...x, rgb: CRGB[x.congest] }));
+  const nearData = () => NEAR.map((a) => liveOf(a)).filter((x) => x && PLACE_LL[x.area]).map((x) => { const d = trend[x.area]?.d; return { ...x, rgb: d == null ? CRGB[x.congest] || [150, 160, 175] : d >= 0.02 ? [49, 130, 246] : d <= -0.02 ? [240, 68, 82] : [150, 160, 175] }; });
   function setRoll(el, text) { if (el.textContent === text) return; el.textContent = text; if (!calm) { el.classList.remove("turn"); void el.offsetWidth; el.classList.add("turn"); } }
   function hud() {
     const hh = h % 24;
-    $("clockTime").textContent = `${String(Math.floor(hh)).padStart(2, "0")}:${String(Math.floor((hh % 1) * 6) * 10).padStart(2, "0")}`;
+    $("clockTime").textContent = `${String(Math.floor(hh)).padStart(2, "0")}:${String(APP ? Math.floor((hh % 1) * 60 + 1e-6) : Math.floor((hh % 1) * 6) * 10).padStart(2, "0")}`;
     setRoll($("clockWord"), wordOf(h));
-    $("clockBand").textContent = `${BAND_LABEL[bandOf(h)]} 집계`;
+    $("clockBand").textContent = APP ? "지금" : `${BAND_LABEL[bandOf(h)]} 집계`;
     const sr = D.summary.salesShare.map((v, i) => v / HOURS[i]), fr = D.summary.flowShare.map((v, i) => v / HOURS[i]);
     const p = rateAt(fr, h) / fr[EVE], s = rateAt(sr, h) / sr[EVE];
     $("mPeople").textContent = `${Math.round(p * 100)}%`; $("mSales").textContent = `${Math.round(s * 100)}%`;
@@ -420,7 +455,11 @@ async function main() {
   const saveResv = () => { try { localStorage.setItem(RKEY, JSON.stringify({ date: kst(), list: resv })); } catch {} };
   const ownerShopOf = (area) => { const k = OM?.areas[area]?.inds?.[ind]?.name || "한식"; return (SHOPS[area].find((x) => x[1] === k) || SHOPS[area][0])[0]; };
   // 약속한 가게: 사장님이 약속했으면 그 가게부터, 나머지는 목록 순서대로 n곳
-  const joinedOf = (area) => { const n = opens.byArea[area]?.n || 0, own = myKeys[area] ? ownerShopOf(area) : null; const order = own ? [own, ...SHOPS[area].map((x) => x[0]).filter((x) => x !== own)] : SHOPS[area].map((x) => x[0]); return new Set(order.slice(0, n)); };
+  const joinedOf = (area) => {
+    const n = opens.byArea[area]?.n || 0, mine = ownerShopOf(area), rest = SHOPS[area].map((x) => x[0]).filter((x) => x !== mine);
+    // 사장님(연무장 국밥)이 약속했으면 그 가게부터, 아직이면 그 가게는 맨 뒤로 센다
+    const order = myKeys[area] ? [mine, ...rest] : area === ownerArea ? [...rest, mine] : SHOPS[area].map((x) => x[0]);
+    return new Set(order.slice(0, n)); };
   const toast = (msg) => { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.classList.add("in"), 10); setTimeout(() => { t.classList.remove("in"); setTimeout(() => t.remove(), 300); }, 2200); };
   function drawLate(offline) {
     const el = $("lateBody"); if (!el) return;
@@ -451,7 +490,7 @@ async function main() {
       ${offline ? `<p class="t-fine">지금은 집계 서버에 닿지 않아요. 다시 연결되면 반영돼요.</p>` : ""}
       ${TOSS ? `<p class="t-fine">가게 이름과 할인은 시범 운영을 위한 예시예요.</p>` : ""}
       ${APP ? "" : `<div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="사장님 앱 QR 코드" width="112" height="112" /><div><b>사장님 앱</b><p>같이 열기 약속이 5곳 모이면 이 지도에 골목이 켜져요.</p></div></div>`}`;
-    el.querySelectorAll("[data-alley]").forEach((b) => { b.onclick = () => { const ar = b.dataset.alley; openAlley = openAlley === ar ? null : ar; const o = OWNERS.find((x) => x.area === ar); if (openAlley) fly({ center: o.ll, zoom: 14.2, pitch: 58 }); drawLate(); }; });
+    el.querySelectorAll("[data-alley]").forEach((b) => { b.onclick = () => { const ar = b.dataset.alley; openAlley = openAlley === ar ? null : ar; const o = OWNERS.find((x) => x.area === ar); if (openAlley) fly(APP ? { center: o.ll, zoom: 16, pitch: 35 } : { center: o.ll, zoom: 14.2, pitch: 58 }); drawLate(); }; });
     el.querySelectorAll("[data-place]").forEach((b) => { b.onclick = () => fly({ center: PLACE_LL[b.dataset.place], zoom: 13.6, pitch: 50 }); });
     el.querySelectorAll("[data-resv]").forEach((b) => { b.onclick = () => { const [ar, nm] = b.dataset.resv.split("|"); openSheet(ar, nm); }; });
     el.querySelectorAll("[data-unresv]").forEach((b) => { b.onclick = () => { resv = resv.filter((r) => r.id !== b.dataset.unresv); saveResv(); drawLate(); if (mode === "owner") drawOwner(); toast("예약을 취소했어요"); }; });
@@ -459,9 +498,16 @@ async function main() {
   function openSheet(area, shop) {
     sheet?.remove();
     const st = { time: "22:00", people: 2 }, a = opens.byArea[area], ok = !!a?.ok;
+    const o = OWNERS.find((x) => x.area === area), S = SHOPS[area].find((x) => x[0] === shop) || [shop, "", "21:00"], j = joinedOf(area).has(shop), x = liveOf(area);
+    const close = S[2], till = j ? a?.latest || until : close, more = j ? Math.round(((+till.slice(0, 2) || 24) + (till < "06" ? 24 : 0) - (+close.slice(0, 2) || 24) - (close < "06" ? 24 : 0))) : 0;
     sheet = document.createElement("div"); sheet.className = "sheet-wrap";
     const paint = () => { sheet.innerHTML = `<div class="sheet" role="dialog" aria-label="${shop} 예약">
-      <div class="sh-grab"></div><h3>${shop}</h3><p class="sh-sub">${ok ? `${hm(a.latest)}까지 열어요 · ${COUPON}% 할인` : `골목이 열리면 ${COUPON}% 할인돼요`}</p>
+      <div class="sh-grab"></div><h3>${shop}</h3><p class="sh-sub">${S[1]} · ${o.label}${o.street ? ` ${o.street}` : ""}</p>
+      <div class="sh-info">
+        <div><span>오늘 영업</span><b>${hm(till)}까지</b><small>${j ? (more > 0 ? `평소보다 ${more}시간 더` : "함께 열기") : ok ? "평소대로" : `${Qn() - (a?.n || 0)}곳 더 모이면 연장`}</small></div>
+        <div><span>지금 골목</span><b>${x?.congest || "—"}</b><small>서울시 실시간</small></div>
+        <div><span>예약 할인</span><b class="b">${COUPON}%</b><small>${ok ? "확정" : "골목이 열리면"}</small></div>
+      </div>
       <h5>언제 갈까요?</h5><div class="chips">${TIMES.map(([v, l]) => `<button type="button" data-t="${v}" class="${st.time === v ? "on" : ""}">${l}</button>`).join("")}</div>
       <h5>몇 명이에요?</h5><div class="chips">${[1, 2, 3, 4].map((n) => `<button type="button" data-p="${n}" class="${st.people === n ? "on" : ""}">${n === 4 ? "4명 이상" : `${n}명`}</button>`).join("")}</div>
       <button type="button" class="cta" id="sheetGo">${COUPON}% 할인받고 예약하기</button><button type="button" class="cta2" id="sheetX">닫기</button></div>`;
@@ -484,7 +530,7 @@ async function main() {
     btn.disabled = true;
     if (MOCK) { myGo.add(area); mk.go[area] = (mk.go[area] || 0) + 1; return setOpens(mockView()); }
     try {
-      const r = await fetch(`${api()}/api/go`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area }), signal: AbortSignal.timeout(6000) });
+      const r = await fetch(`${api()}/api/go`, { method: "POST", headers: HDR, body: JSON.stringify({ area }), signal: AbortSignal.timeout(6000) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
       myGo.add(area); try { sessionStorage.setItem("gy-go", JSON.stringify([...myGo])); } catch {}
       setOpens(j);
@@ -493,7 +539,7 @@ async function main() {
   async function vote(id, btn) {
     btn.disabled = true;
     try {
-      const r = await fetch(`${api()}/api/wish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }), signal: AbortSignal.timeout(6000) });
+      const r = await fetch(`${api()}/api/wish`, { method: "POST", headers: HDR, body: JSON.stringify({ id }), signal: AbortSignal.timeout(6000) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
       wish[id] = j.count; wishTotal = j.total; pulseAt[id] = performance.now();
       btn.textContent = `고마워요 · ${j.count}표`; btn.classList.add("pop"); drawLate();
@@ -508,62 +554,92 @@ async function main() {
     catch { try { const j = await getJSON(`${import.meta.env.BASE_URL}data/night-snapshot.json`); live = { areas: Object.entries(j.fcst || {}).map(([area, fcst]) => ({ area, fcst })), src: "저장해 둔 서울시 예보" }; } catch { live = { areas: [] }; } }
     try { events = (await getJSON(`${api()}/api/events`, 8000)).events || []; } catch { events = []; }
     try { OM = await getJSON(`${import.meta.env.BASE_URL}data/owner.json`); } catch { OM = null; }
+    await loadTrend();
+  }
+  // 내 가게 주변 장소의 사람: 지난주 같은 요일 같은 시각과 비교한다(요일마다 흐름이 달라서).
+  // 실시간 도시데이터는 과거 기록을 공개하지 않아, 서버가 5분마다 쌓은 기록에서 찾는다. 7일 치가 쌓이기 전에는 비교하지 않는다
+  const NEAR = ["성수카페거리", "뚝섬역", "서울숲공원", "건대입구역", "왕십리역"];
+  let trend = {}, recSince = null;
+  async function loadTrend() {
+    const pt = (r) => Date.parse(r.pTime.replace(" ", "T") + ":00+09:00");
+    await Promise.all(NEAR.map(async (area) => { try {
+      const j = await getJSON(`${api()}/api/lastweek?area=${encodeURIComponent(area)}`, 6000), x = liveOf(area);
+      if (j.since) recSince = j.since;
+      trend[area] = { ...trend[area], d: j.row && x?.pMax ? (x.pMin + x.pMax) / (j.row.pMin + j.row.pMax) - 1 : null };
+    } catch {} }));
+    // 오늘 저녁(17~20시) 최고치: 밤 예보를 저녁과 견줄 때 쓴다
+    try {
+      const rows = (await getJSON(`${api()}/api/history?area=${encodeURIComponent(ownerArea)}`, 6000)).rows.filter((r) => r.pMax != null && r.pTime);
+      const tl = Math.max(...rows.map(pt));
+      trend[ownerArea] = { ...trend[ownerArea], eve: Math.max(0, ...rows.filter((r) => pt(r) > tl - 12 * 3600e3 && +r.pTime.slice(11, 13) >= 17 && +r.pTime.slice(11, 13) <= 20).map((r) => r.pMax)) };
+    } catch {}
   }
   // 사장님이 바꾸는 '열 만해요' 기준(이 휴대폰에 저장). wage 0이면 올해 최저임금
   let crit = (() => { try { return { wage: 0, mult: 2, keep: 0.5, ...JSON.parse(localStorage.getItem("gy-crit") || "{}") }; } catch { return { wage: 0, mult: 2, keep: 0.5 }; } })(), critOpen = false;
   function drawOwner() {
     const o = OWNERS.find((x) => x.area === ownerArea), d = D.byId.get(o.id);
-    const rec = (live?.areas || []).find((a) => a.area === o.area) || {}, fc = rec.fcst || [];
+    const rec = liveOf(o.area) || {}, fc = rec.fcst || [], tr = trend[o.area] || {};
     const hr = (f) => +f.t.slice(11, 13);
     const f22 = fc.find((f) => hr(f) === 22) || fc.find((f) => hr(f) >= 21 || hr(f) < 3), mx = Math.max(1, ...fc.map((f) => f.max));
-    const eve = Math.max(0, ...fc.filter((f) => hr(f) >= 17 && hr(f) <= 20).map((f) => f.max), hr({ t: rec.pTime || "0000-00-00 00" }) >= 17 && hr({ t: rec.pTime || "0000-00-00 00" }) <= 20 ? rec.pMax || 0 : 0);
+    const recH = rec.pTime ? +rec.pTime.slice(11, 13) : -1;
+    const eve = Math.max(0, tr.eve || 0, ...fc.filter((f) => hr(f) >= 17 && hr(f) <= 20).map((f) => f.max), recH >= 17 && recH <= 20 ? rec.pMax || 0 : 0);
     const keep = f22 && eve ? f22.max / eve : null, night = d.sShare[NIGHT], avg = D.summary.salesShare[NIGHT];
-    const DOWN = ["일", "월", "화", "수", "목", "금", "토"], dw = new Date(Date.now() + 9 * 3600e3).getUTCDay();
+    // 평소: 같은 상권 길단위인구(분기 평균)에서 저녁 최고 대비 그 시각의 비율
+    const usualKeep = f22 ? rateAt(d.fr, hr(f22) < 6 ? hr(f22) + 24 : hr(f22)) / Math.max(...[17, 18, 19, 20].map((x) => rateAt(d.fr, x))) : null;
+    const vsUsual = keep != null && usualKeep ? keep / usualKeep - 1 : null;
+    const DOWN = ["일", "월", "화", "수", "목", "금", "토"], dw = new Date(Date.now() + 9 * 3600e3).getUTCDay(), di = (dw + 6) % 7;
     const om = OM?.areas[o.area]?.inds || {}; if (!om[ind]) ind = Object.keys(om)[0] || ind;
-    const m = om[ind], f = m ? m.dow[(dw + 6) % 7] : 1, hourW = m ? Math.round(m.nightHour * f) : null, dayW = m ? Math.round(m.day * f) : null, wage = crit.wage || OM?.wage || 10320;
+    const m = om[ind], f = m ? m.dow[di] : 1, fDow = OM?.areas[o.area]?.flowDow?.[di];
+    const adj = vsUsual == null ? 1 : clamp(1 + vsUsual, 0.8, 1.25);
+    const baseW = m ? Math.round(m.nightHour * f) : null, hourW = m ? Math.round(m.nightHour * f * adj) : null, dayW = m ? Math.round(m.day * f) : null, wage = crit.wage || OM?.wage || 10320;
     const man = (v) => (v >= 1e4 ? `${(v / 1e4).toFixed(v >= 1e5 ? 0 : 1)}만 원` : `${Math.round(v / 1e3)}천 원`);
+    const ppl = (a, b) => `${(a / 1e4).toFixed(1)}만~${(b / 1e4).toFixed(1)}만 명`;
+    const sg = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))}%`;
+    const tone = (x) => (x == null ? "" : x >= 0.02 ? "up" : x <= -0.02 ? "down" : "flat");
     const worth = hourW != null ? hourW >= wage * crit.mult && (keep == null || keep >= crit.keep) : keep != null ? keep >= 0.5 && night < avg : night < avg;
-    const head = f22 ? `오늘 밤 ${hr(f22)}시, ${o.label}에 <span class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</span>이 예상돼요` : `오늘 밤에도 ${o.label}에는 사람이 많을 것으로 예상돼요`;
     const ev = events.filter((e) => e.area === o.area && e.end).sort((a, b) => a.km - b.km).slice(0, 2);
     const key = myKeys[o.area], done = !!key, a = opens.byArea[o.area], n = a?.n || 0, g = opens.go?.[o.area] || 0, ok = !!a?.ok;
-    const quorum = `<div class="quorum"><div class="qhead"><span>이웃 가게 <b>${n}곳</b>이 함께해요 · 예약 손님 <b class="g">${g}명</b></span><b>${n}/${Qn()}</b></div>${qbar(n)}</div>`;
-    const shop = ownerShopOf(o.area), mineR = resv.filter((r) => r.shop === shop), people = mineR.reduce((s2, r) => s2 + r.people, 0);
+    const quorum = `<div class="quorum"><div class="qhead"><span>이웃 가게 <b>${n}곳</b>이 함께해요</span><b>${n}/${Qn()}</b></div>${qbar(n)}</div>`;
+    const shop = ownerShopOf(o.area), me = SHOPS[o.area].find((x) => x[0] === shop), mineR = resv.filter((r) => r.shop === shop), people = mineR.reduce((s2, r) => s2 + r.people, 0);
+    const today = `<div class="o-today">
+        <div class="ot"><span>지금 ${o.label}</span><b>${rec.pMax ? ppl(rec.pMin, rec.pMax) : "—"}</b><em class="${tone(tr.d)}">${tr.d != null ? `지난주 ${DOWN[dw]}요일 이 시간보다 ${sg(tr.d)}` : `지난주 ${DOWN[dw]}요일 비교는 ${wkFrom()}부터`}</em></div>
+        <div class="ot"><span>오늘 밤 ${f22 ? `${hr(f22) % 24 || 12}시` : ""} 예상</span><b>${f22 ? ppl(f22.min, f22.max) : "—"}</b>${vsUsual != null ? `<em class="${tone(vsUsual)}">평소 밤보다 ${sg(vsUsual)}</em>` : ""}</div>
+        ${fDow ? `<div class="ot"><span>평소 ${DOWN[dw]}요일</span><b>사람 ${sg(fDow - 1)} · 매출 ${sg(f - 1)}</b><em>요일 평균과 비교</em></div>` : ""}
+      </div>`;
+    const resvBox = `<div class="o-resv"><h5>오늘 밤 예약<b>${mineR.length ? `${mineR.length}팀 · ${people}명` : "0팀"}</b></h5>${mineR.length ? mineR.map((r) => `<p><b>${hm(r.time)}</b> ${r.people}명 · ${COUPON}% 할인</p>`).join("") : ""}<small>${g ? `골목 전체로는 ${g}명이 예약했어요` : "골목이 열리면 예약 손님이 여기에 보여요"}</small></div>`;
     $("ownerBody").innerHTML = `
       <div class="phone reveal is-visible"><div class="screen">
-        <div class="status"><span>오후 4:00</span><span>${shop} 사장님</span></div>
-        <div class="seg">${OWNERS.map((x) => `<button type="button" data-area="${x.area}" class="${x.area === o.area ? "on" : ""}">${x.label}<small>${x.sub}</small></button>`).join("")}</div>
+        <div class="o-shop"><span class="sh-av">${shop[0]}</span><div><b>${shop}</b><small>${o.label} · ${m ? m.name : ""} · 평소 ${hm(me?.[2] || "21:00")} 마감</small></div>${done ? `<span class="pill ${ok ? "on" : ""}">${ok ? "확정" : "약속함"}</span>` : ""}</div>
+        ${today}
         <div class="noti glass light ${done && ok ? "done" : ""}">
-          ${done ? `<div class="o-big"><span class="pill ${ok ? "on" : ""}">${ok ? "확정" : "약속함"}</span><b>${ok ? `오늘 ${hm(a.latest)}까지<br />골목이 함께 열어요` : `${Qn() - n}곳만 더 모이면<br />함께 열어요`}</b></div>
+          ${done ? `<div class="o-big"><b>${ok ? `오늘 ${hm(a.latest)}까지<br />골목이 함께 열어요` : `${Qn() - n}곳만 더 모이면<br />함께 열어요`}</b></div>
             ${quorum}
-            <div class="o-resv"><h5>우리 가게 오늘 밤 예약</h5>${mineR.length ? mineR.map((r) => `<p><b>${hm(r.time)}</b> ${r.people}명 · ${COUPON}% 할인</p>`).join("") : `<p class="none">아직 없어요. 골목 전체로는 ${g}명이 예약했어요.</p>`}${people ? `<small>예약 손님 ${people}명</small>` : ""}</div>
+            ${resvBox}
             ${ok || TOSS || APP ? "" : `<button class="btn ghost" type="button" id="ownerFill">이웃 가게 약속 채워 보기</button>`}
             ${APP ? "" : `<a class="cta" href="#late">시민 화면에서 보기</a>`}<button class="cta2" type="button" id="ownerCancel">약속 취소</button>`
-          : `<div class="inds">${Object.entries(om).map(([c, x]) => `<button type="button" data-ind="${c}" class="${c === ind ? "on" : ""}">${x.name}</button>`).join("")}</div>
-            <div class="o-money ${worth ? "go" : ""}"><small>한 시간 더 열면 예상 매출</small><b>${m ? `+${man(hourW)}` : "—"}</b><span><i class="pill ${worth ? "go" : ""}">${worth ? "열 만해요" : "쉬어도 돼요"}</i>아르바이트 1시간 ${man(wage)}</span></div>
+          : `<div class="o-money ${worth ? "go" : ""}"><small>오늘 밤 한 시간 더 열면</small><b>${m ? `+${man(hourW)}` : "—"}</b><span><i class="pill ${worth ? "go" : ""}">${worth ? "열 만해요" : "쉬어도 돼요"}</i>아르바이트 1시간 ${man(wage)}</span></div>
             <details class="crit" ${critOpen ? "open" : ""}><summary>내 기준 · 시급 ${wage.toLocaleString()}원의 ${crit.mult}배 넘으면 열기</summary>
               <h6>아르바이트 시급</h6><div class="step"><button type="button" data-w="-500">−</button><b>${wage.toLocaleString()}원</b><button type="button" data-w="500">+</button></div>
               <h6>예상 매출이 시급의 몇 배를 넘으면 열까요?</h6><div class="chips">${[1.5, 2, 3].map((x) => `<button type="button" data-mult="${x}" class="${crit.mult === x ? "on" : ""}">${x}배</button>`).join("")}</div>
               <h6>밤 사람이 저녁보다 얼마나 남아 있어야 할까요?</h6><div class="chips">${[[0.3, "30%"], [0.5, "50%"], [0.7, "70%"]].map(([v, l]) => `<button type="button" data-keep="${v}" class="${crit.keep === v ? "on" : ""}">${l} 이상</button>`).join("")}</div>
               <button type="button" class="cta2" data-crit-reset>기본값으로</button>
             </details>
+            ${resvBox}
             ${quorum}
             <h5 class="o-q">몇 시까지 열까요?</h5>
             <div class="untl">${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${hm(u)}</button>`).join("")}</div>
             <button class="cta" type="button" id="ownerOpen">${hm(until)}까지 함께 열기</button>
             <p class="pledge-note">${Qn()}곳이 모여야 시작돼요. 시작되면 예약 손님에게 ${COUPON}% 할인이 적용돼요.</p>
             <details class="more"><summary>계산 근거 보기</summary>
-              ${m ? `<div class="money"><div><span>평소 ${DOWN[dw]}요일 하루 매출</span><b>${man(dayW)}</b></div><div class="hl"><span>밤 9시~자정 한 시간</span><b>${man(hourW)}</b></div><div><span>아르바이트 1명 한 시간</span><b>${man(wage)}</b></div></div>
-              <p class="basis">${o.label} ${m.name} 가게 ${m.stores}곳의 ${OM.quarter} 평균이에요(서울시 상권분석 추정매출 ÷ 점포 수, ${DOWN[dw]}요일 보정). 밤에 닫은 가게까지 나눈 값이라 실제보다 낮게 잡혔어요. 예상 매출이 인건비의 2배를 넘으면 '열 만해요'로 봐요.</p>` : ""}
-              <p>${f22 ? `오늘 밤 ${hr(f22)}시 ${o.label}에 <b class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</b>이 예상돼요${keep != null ? `(저녁의 ${Math.round(keep * 100)}%)` : ""}. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐이에요(서울 평균 ${pct(avg, 1)}).</p>
-              ${fc.length ? `<div class="bars">${fc.slice(0, 10).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${hr(f)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
+              ${m ? `<div class="money"><div><span>평소 ${DOWN[dw]}요일 하루 매출</span><b>${man(dayW)}</b></div><div class="hl"><span>평소 밤 9시~자정 한 시간</span><b>${man(baseW)}</b></div><div><span>오늘 밤 사람 반영</span><b>${man(hourW)}</b></div></div>
+              <p class="basis">${o.label} ${m.name} 가게 ${m.stores}곳의 ${OM.quarter} 평균이에요(서울시 상권분석 추정매출 ÷ 점포 수, ${DOWN[dw]}요일 보정). 밤에 닫은 가게까지 나눈 값이라 실제보다 낮게 잡혔어요. 오늘 밤 사람이 평소보다 많거나 적은 만큼 더하고 빼요(±25%까지).</p>` : ""}
+              <p>${f22 ? `오늘 밤 ${hr(f22)}시 ${o.label}에 <b class="c-people">${ppl(f22.min, f22.max)}</b>이 예상돼요(서울시 예보${keep != null ? `, 저녁의 ${Math.round(keep * 100)}%` : ""}). 평소에는 이 시각에 저녁의 ${usualKeep ? Math.round(usualKeep * 100) : "–"}%가 남아요(길단위인구). ` : ""}${fDow ? `${DOWN[dw]}요일 사람은 요일 평균의 ${Math.round(fDow * 100)}%예요(${OM.areas[o.area].flowQuarter}). ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐이에요(서울 평균 ${pct(avg, 1)}).</p>
+              ${fc.length ? `<div class="bars">${fc.slice(0, 10).map((x) => `<i class="${f22 && x.t === f22.t ? "now" : ""}" data-h="${hr(x)}시" style="height:${Math.max(8, (x.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
               <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없어요</span>`}</div>
             </details>`}
         </div>
-        
       </div></div>`;
     const B = $("ownerBody");
-    B.querySelectorAll(".seg button").forEach((b) => { b.onclick = () => { ownerArea = b.dataset.area; drawOwner(); flyOwner(); }; });
-    B.querySelectorAll(".inds button").forEach((b) => { b.onclick = () => { ind = b.dataset.ind; drawOwner(); }; });
     const setCrit = (c) => { crit = { ...crit, ...c }; critOpen = true; try { localStorage.setItem("gy-crit", JSON.stringify(crit)); } catch {} drawOwner(); };
     B.querySelectorAll("[data-w]").forEach((b) => { b.onclick = () => setCrit({ wage: Math.max(5000, Math.min(30000, wage + +b.dataset.w)) }); });
     B.querySelectorAll("[data-mult]").forEach((b) => { b.onclick = () => setCrit({ mult: +b.dataset.mult }); });
@@ -574,9 +650,9 @@ async function main() {
     if ($("ownerOpen")) $("ownerOpen").onclick = (e) => openShop(o, e.currentTarget);
     if ($("ownerFill")) $("ownerFill").onclick = (e) => openShop(o, e.currentTarget, key.key);
     if ($("ownerCancel")) $("ownerCancel").onclick = async () => {
-      if (MOCK) { mk.list[o.area] = [Math.max(0, (mk.list[o.area]?.[0] || 1) - 1), until]; delete myKeys[o.area]; setOpens(mockView()); drawOwner(); tweenTo(16, 1.2); return; }
-      try { const r = await fetch(`${api()}/api/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cancel: key.key }), signal: AbortSignal.timeout(6000) }); setOpens(await r.json()); } catch {}
-      delete myKeys[o.area]; saveKeys(); drawOwner(); tweenTo(16, 1.2);
+      if (MOCK) { mk.list[o.area] = [Math.max(0, (mk.list[o.area]?.[0] || 1) - 1), until]; delete myKeys[o.area]; setOpens(mockView()); drawOwner(); drawPins(); tweenTo(16, 1.2); return; }
+      try { const r = await fetch(`${api()}/api/open`, { method: "POST", headers: HDR, body: JSON.stringify({ cancel: key.key }), signal: AbortSignal.timeout(6000) }); setOpens(await r.json()); } catch {}
+      delete myKeys[o.area]; saveKeys(); drawOwner(); drawPins(); tweenTo(16, 1.2);
     };
   }
   const saveKeys = () => { if (MOCK) return; try { sessionStorage.setItem("gy-open", JSON.stringify(myKeys)); } catch {} };
@@ -597,7 +673,7 @@ async function main() {
     }
     try {
       const u = fill ? myKeys[o.area].until : until;
-      const r = await fetch(`${api()}/api/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fill ? { area: o.area, until: u, fill } : { area: o.area, until: u }), signal: AbortSignal.timeout(6000) });
+      const r = await fetch(`${api()}/api/open`, { method: "POST", headers: HDR, body: JSON.stringify(fill ? { area: o.area, until: u, fill } : { area: o.area, until: u }), signal: AbortSignal.timeout(6000) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
       if (!fill) myKeys[o.area] = { key: j.key, until: u };
       saveKeys(); setOpens(j); drawOwner();
@@ -605,27 +681,59 @@ async function main() {
       if (j.byArea[o.area]?.ok) tweenTo(23.5, 2.6);
     } catch (e) { btn.disabled = false; btn.textContent = "지금은 보낼 수 없어요. 다시 눌러 주세요"; }
   }
-  function tweenTo(to, sec) { tween = { from: h, to, t0: performance.now(), ms: calm ? 1 : sec * 1000 }; setPlaying(false); }
-  function flyOwner() { const o = OWNERS.find((x) => x.area === ownerArea); fly({ center: o.ll, zoom: phone() ? 13.6 : 14.4, pitch: 60, bearing: -20 }); drawPins(); }
+  function tweenTo(to, sec) { if (APP) return; tween = { from: h, to, t0: performance.now(), ms: calm ? 1 : sec * 1000 }; setPlaying(false); }
+  function flyOwner() { const o = OWNERS.find((x) => x.area === ownerArea), me = SHOPS[o.area].find((x) => x[0] === ownerShopOf(o.area)); fly({ center: me && innerWidth >= 960 ? shopLL(o, me) : o.ll, zoom: innerWidth < 960 ? 15.3 : 15.9, pitch: 35, bearing: 0 }); drawPins(); }
 
   // 장면
   const pins = [];
+  let shopZoom = false;
+  map.on("zoom", () => { const z = map.getZoom() >= SHOP_Z; if (z !== shopZoom) { shopZoom = z; if (mode === "late" || mode === "owner") drawPins(); } });
+  const wkFrom = () => { const s0 = recSince || "20261218", d = new Date(Date.UTC(+s0.slice(0, 4), +s0.slice(4, 6) - 1, +s0.slice(6, 8) + 7)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+  const sgn = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))}%`;
+  let pinSig = "";
   function drawPins() {
+    const sig = JSON.stringify([mode, shopZoom, opens.byArea, myKeys, ownerArea, (live?.areas || []).map((x) => x.congest), trend, until]);
+    if (sig === pinSig && pins.length) return; pinSig = sig;
+    const lg = $("mapLegend"), lgOn = APP && ((mode === "late" && !shopZoom) || (mode === "owner" && !shopZoom));
+    lg.classList.toggle("on", !!lgOn);
+    if (lgOn) lg.innerHTML = mode === "late" ? `${dot("여유")}여유 ${dot("보통")}보통 ${dot("약간 붐빔")}약간 붐빔 ${dot("붐빔")}붐빔` : (Object.values(trend).some((t) => t.d != null) ? `<i class="cdot" style="background:#3182f6"></i>사람 늘어남 <i class="cdot c4"></i>줄어듦 · 지난주 같은 요일 대비` : `주변 장소의 지금 사람 · 지난주 비교는 ${wkFrom()}부터`);
     pins.splice(0).forEach((p) => p.remove());
-    const pin = (ll, html, cls, onclick) => { const el = document.createElement("div"); el.className = `pin ${cls}`; el.innerHTML = html; if (onclick) el.onclick = onclick; pins.push(new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map)); };
+    const pin = (ll, html, cls, onclick, anchor = "center") => { const el = document.createElement("div"); el.className = `pin ${cls}`; el.innerHTML = html; if (onclick) el.onclick = (e) => { e.stopPropagation(); onclick(); }; pins.push(new maplibregl.Marker({ element: el, anchor }).setLngLat(ll).addTo(map)); };
     if (mode === "pick") {
       D.gaps.slice(0, 10).forEach((d, i) => pin([d.lon, d.lat], i + 1, "", () => goTo(d.id)));
       D.moon.sites.forEach((s) => { const d = D.byId.get(s.district); pin([d.lon, d.lat], "☾", "moonpin", () => goTo(d.id)); });
     }
-    if (mode === "late") for (const x of live?.areas || []) {
+    if (mode === "late" && !shopZoom) for (const x of live?.areas || []) {
       if (!PLACE_LL[x.area] || OWNERS.some((o) => o.area === x.area) || !CONGEST[x.congest]) continue;
-      pin(PLACE_LL[x.area], "", `emo ${CCLS[x.congest]}`, () => fly({ center: PLACE_LL[x.area], zoom: 13.6, pitch: 50 }));
+      pin(PLACE_LL[x.area], "", `emo ${CCLS[x.congest]}`, () => { fly({ center: PLACE_LL[x.area], zoom: 13.6, pitch: 50 }); toast(`${x.area} · 지금 ${x.congest}${x.pMax ? ` · ${(x.pMin / 1e4).toFixed(1)}만~${(x.pMax / 1e4).toFixed(1)}만 명` : ""}`); });
+    }
+    // 사장님: 내 가게 주변 장소의 사람 흐름(1시간 전 대비)
+    if (mode === "owner") for (const area of NEAR) {
+      const t = trend[area], x = liveOf(area);
+      if (area === ownerArea || !PLACE_LL[area] || !x) continue;
+      const d = t?.d, cls = d == null ? "" : d >= 0.02 ? "up" : d <= -0.02 ? "down" : "";
+      pin(PLACE_LL[area], `<b>${area}</b><small>${d != null ? `지난주보다 ${sgn(d)}` : `지금 ${x.congest || ""} · ${(x.pMax / 1e4).toFixed(1)}만 명`}</small>`, `near ${cls}`);
     }
     if (mode === "late" || mode === "owner" || mode === "biz") {
       for (const o of OWNERS) {
-        const a = opens.byArea[o.area];
+        const a = opens.byArea[o.area], J = joinedOf(o.area);
         if (mode === "owner" && o.area !== ownerArea && !a?.ok) continue;
-        pin(o.ll, `<b>${o.label}</b><small>${a?.ok ? `${hm(a.latest)}까지 열어요` : mode === "owner" && !a ? "오늘 밤 예보" : `${Qn() - (a?.n || 0)}곳 더 모이면 열려요`}</small>`, `tag ${a?.ok ? "lit" : ""}`, () => { if (APP === "citizen") return fly({ center: o.ll, zoom: 14.2, pitch: 58 }); ownerArea = o.area; if (APP) { drawOwner(); flyOwner(); } else location.hash = "#owner"; });
+        const mineShop = mode === "owner" && o.area === ownerArea ? ownerShopOf(o.area) : null;
+        // 가까이 보면 가게가 하나하나 뜬다. 사장님 화면은 멀리서도 내 가게는 보인다
+        if (APP && (shopZoom || mineShop)) {
+          for (const s of SHOPS[o.area]) {
+            const [nm, kind, close] = s, j = J.has(nm), me = nm === mineShop;
+            if (!shopZoom && !me) continue;
+            const till = j ? hm(a?.latest || until) : hm(close);
+            pin(shopLL(o, s), `<span class="sp-t"><b>${me ? "내 가게" : nm}</b><small>${j ? `${till}까지` : `${till} 마감`}</small></span>${j && mode === "late" ? `<em>${COUPON}%</em>` : ""}`, `shop ${j ? "on" : ""} ${me ? "mine" : ""}`,
+              () => { if (APP === "citizen") openSheet(o.area, nm); else if (!me) toast(`${nm} · ${j ? `${till}까지 함께 열어요` : "아직 안 정했어요"}`); });
+          }
+          continue;
+        }
+        pin(o.ll, `<b>${o.label}</b><small>${o.street && APP ? `${o.street} · ` : ""}${a?.ok ? `${hm(a.latest)}까지 열어요` : mode === "owner" && !a ? "오늘 밤 예보" : `${Qn() - (a?.n || 0)}곳 더 모이면 열려요`}</small>${a?.ok && mode === "late" ? `<em>${COUPON}%</em>` : ""}`, `tag ${a?.ok ? "lit" : ""}`, () => {
+          if (APP === "citizen") { openAlley = o.area; drawLate(); return fly({ center: o.ll, zoom: 16, pitch: 35 }); }
+          if (APP) return fly({ center: o.ll, zoom: 16, pitch: 35 });
+          ownerArea = o.area; location.hash = "#owner"; }, APP ? o.anchor : "center");
       }
     }
   }
@@ -636,8 +744,8 @@ async function main() {
     if (m === "night") { pins.splice(0).forEach((p) => p.remove()); setPlaying(!calm); fly({ center: [126.99, 37.548], zoom: overviewZoom(), pitch: 50, bearing: -10 }); return; }
     setPlaying(false); h = 22.5;
     if (m === "seongsu") fly({ center: [127.056, 37.5435], zoom: phone() ? 13 : 13.9, pitch: 58, bearing: 18 });
-    if (m === "owner") { h = 16; flyOwner(); loadOwnerData().then(drawOwner); drawOwner(); }
-    if (m === "late") { h = 23; fly(APP ? { center: [127.067, 37.528], zoom: 12.35, pitch: 40, bearing: -8 } : { center: [127.068, 37.527], zoom: phone() ? 11.9 : 12.6, pitch: 48, bearing: -8 }); refreshWish(); refreshOpens(); }
+    if (m === "owner") { h = 16; flyOwner(); loadOwnerData().then(() => { drawOwner(); drawPins(); }); drawOwner(); }
+    if (m === "late") { h = 23; fly(APP ? { center: [126.99, 37.552], zoom: overviewZoom() + 0.15, pitch: 35, bearing: 0 } : { center: [127.068, 37.527], zoom: phone() ? 11.9 : 12.6, pitch: 48, bearing: -8 }); refreshWish(); refreshOpens(); }
     if (m === "biz") { h = 22.5; fly({ center: [127.03, 37.535], zoom: overviewZoom() + 0.6, pitch: 44, bearing: 0 }); }
     if (m === "pick") fly({ center: [126.99, 37.555], zoom: overviewZoom(), pitch: 40, bearing: 0 });
     drawPins();
@@ -651,8 +759,8 @@ async function main() {
   drawSeongsu(); setInterval(() => { if (!document.hidden) drawSeongsu(); }, 120000);
   setInterval(() => { if (!document.hidden && (mode === "late" || mode === "night")) refreshWish(); }, 5000);
   setInterval(() => { if (!document.hidden && (mode === "late" || mode === "owner" || mode === "biz")) refreshOpens(); }, 4000);
-  setInterval(() => { if (!document.hidden && (mode === "late" || mode === "owner")) loadOwnerData().then(() => { drawLate(); if (mode === "late") drawPins(); }); }, 180000);
-  refreshWish(); refreshOpens(); loadOwnerData().then(() => { drawLate(); if (mode === "owner") drawOwner(); if (mode === "late") drawPins(); });
+  setInterval(() => { if (!document.hidden && (mode === "late" || mode === "owner")) loadOwnerData().then(() => { drawLate(); if (mode === "owner") drawOwner(); drawPins(); }); }, 180000);
+  refreshWish(); refreshOpens(); loadOwnerData().then(() => { drawLate(); if (mode === "owner") drawOwner(); drawPins(); });
   drawOwner();
 
   // 글이 넘어가면 장면이 바뀐다
@@ -735,7 +843,8 @@ async function main() {
 
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; frameNo++;
-    if (tween) { const k = clamp((now - tween.t0) / tween.ms, 0, 1), e = 1 - Math.pow(1 - k, 3); h = tween.from + (tween.to - tween.from) * e; if (k >= 1) tween = null; }
+    if (APP) h = nowH();
+    else if (tween) { const k = clamp((now - tween.t0) / tween.ms, 0, 1), e = 1 - Math.pow(1 - k, 3); h = tween.from + (tween.to - tween.from) * e; if (k >= 1) tween = null; }
     else if (playing) { h += (dt * (T1 - T0)) / LOOP_SECONDS; if (h > T1) h = T0; }
     if (torch && now > torchUntil) { torch = null; stage.classList.remove("lit"); }
     if (mode === "night" && !hands && !flying && !calm && !phone()) {

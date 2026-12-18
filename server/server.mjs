@@ -14,6 +14,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 
 const KEY = (process.env.SEOUL_KEY || "").trim();
 const PORT = +(process.env.PORT || 8790);
@@ -152,6 +153,7 @@ try { wish = JSON.parse(fs.readFileSync(wishFile, "utf8")); } catch {}
 let wishDirty = false;
 setInterval(() => { if (wishDirty) { wishDirty = false; fs.writeFile(wishFile, JSON.stringify(wish), () => {}); } }, 2000);
 const hits = new Map(); // ip -> [timestamps]
+let lastWeek = { f: "", at: 0, rows: new Map() };
 function allowed(ip, max, perMs) {
   const now = Date.now();
   const a = (hits.get(ip) || []).filter((t) => now - t < perMs);
@@ -161,13 +163,25 @@ function allowed(ip, max, perMs) {
 }
 setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some((t) => now - t < 600000)) hits.delete(k); }, 60000);
 
+// 발표 때 QR로 여러 명이 한꺼번에 들어와도 버티게: 응답은 gzip, 정적 파일은 메모리에 압축해 두고 캐시한다
+const gz = (req) => /\bgzip\b/.test(req?.headers?.["accept-encoding"] || "");
 function send(res, code, body) {
-  const s = JSON.stringify(body);
-  res.writeHead(code, {
-    "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
-    "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type",
-  });
+  let s = Buffer.from(JSON.stringify(body));
+  const h = {
+    "content-type": "application/json; charset=utf-8", "cache-control": "no-store", vary: "accept-encoding",
+    "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type,x-gy-id",
+  };
+  if (s.length > 1024 && gz(res.req)) { s = zlib.gzipSync(s, { level: 5 }); h["content-encoding"] = "gzip"; }
+  res.writeHead(code, h);
   res.end(s);
+}
+const files = new Map(); // 경로 -> { mtime, raw, gz, etag }
+function fileEntry(f) {
+  const st = fs.statSync(f), c = files.get(f);
+  if (c && c.mtime === st.mtimeMs) return c;
+  const raw = fs.readFileSync(f), zip = /\.(html|js|css|json|geojson|svg|txt)$/.test(f) ? zlib.gzipSync(raw, { level: 9 }) : null;
+  const e = { mtime: st.mtimeMs, raw, gz: zip, etag: `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"` };
+  files.set(f, e); return e;
 }
 function body(req, limit = 400_000) {
   return new Promise((resolve, reject) => {
@@ -180,25 +194,40 @@ function body(req, limit = 400_000) {
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
-  const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").toString().split(",")[0].trim();
+  const ip0 = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").toString().split(",")[0].trim();
+  const ip = `${ip0}|${String(req.headers["x-gy-id"] || "").slice(0, 24)}`;
   try {
     if (req.method === "OPTIONS") return send(res, 204, {});
     if (u.pathname === "/api/health") return send(res, 200, { ok: true, at: kst(), areas: latest.size });
     if (u.pathname === "/api/live") return send(res, 200, { at: kst(), areas: [...latest.values()] });
     if (u.pathname === "/api/history") {
       const h = history.get(u.searchParams.get("area") || "") || [];
-      return send(res, 200, { area: u.searchParams.get("area"), rows: h.map((r) => ({ at: r.at, pTime: r.pTime, pMin: r.pMin, pMax: r.pMax, congest: r.congest, cTime: r.cTime, cCnt: r.cCnt, cMin: r.cMin, cMax: r.cMax, cLvl: r.cLvl, rsb: r.rsb })) });
+      return send(res, 200, { area: u.searchParams.get("area"), rows: h.map((r) => ({ at: r.at, pTime: r.pTime, pMin: r.pMin, pMax: r.pMax, congest: r.congest, cTime: r.cTime, cCnt: r.cCnt, cMin: r.cMin, cMax: r.cMax, cLvl: r.cLvl })) });
+    }
+    // 지난주 같은 요일 같은 시각: 실시간 도시데이터는 과거 기록을 공개하지 않아 이 서버가 쌓은 기록에서 찾는다
+    if (u.pathname === "/api/lastweek") {
+      const area = u.searchParams.get("area") || "", t = Date.now() - 7 * 86400e3;
+      const f = path.join(DATA, `live-${kst(new Date(t)).slice(0, 10).replace(/-/g, "")}.jsonl`);
+      if (lastWeek.f !== f || Date.now() - lastWeek.at > 600000) {
+        const rows = new Map();
+        if (fs.existsSync(f)) for (const line of fs.readFileSync(f, "utf8").split("\n")) { try { const r = JSON.parse(line); if (r.pMax == null) continue; if (!rows.has(r.area)) rows.set(r.area, []); rows.get(r.area).push({ t: Date.parse(r.at), at: r.at, pTime: r.pTime, pMin: r.pMin, pMax: r.pMax }); } catch {} }
+        lastWeek = { f, at: Date.now(), rows };
+      }
+      let best = null;
+      for (const r of lastWeek.rows.get(area) || []) { const dt = Math.abs(r.t - t); if (dt < 20 * 60e3 && (!best || dt < best.dt)) best = { dt, at: r.at, pTime: r.pTime, pMin: r.pMin, pMax: r.pMax }; }
+      const days = fs.readdirSync(DATA).filter((x) => /^live-\d{8}\.jsonl$/.test(x)).sort();
+      return send(res, 200, { area, row: best, since: days[0]?.slice(5, 13) || null });
     }
     if (u.pathname === "/api/wish" && req.method === "GET") return send(res, 200, { total: Object.values(wish).reduce((a, b) => a + b, 0), wish });
     if (u.pathname === "/api/wish" && req.method === "POST") {
-      if (!allowed(ip, 30, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
+      if (!allowed(ip, 30, 60000) || !allowed("W" + ip0, 900, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
       const { id } = await body(req, 2000);
       if (!/^\d{7}$/.test(String(id))) return send(res, 400, { error: "bad id" });
       wish[id] = (wish[id] || 0) + 1; wishDirty = true;
       return send(res, 200, { id, count: wish[id], total: Object.values(wish).reduce((a, b) => a + b, 0) });
     }
     if (u.pathname === "/api/go" && req.method === "POST") {
-      if (!allowed("g" + ip, 20, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
+      if (!allowed("g" + ip, 20, 60000) || !allowed("G" + ip0, 600, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
       const b = await body(req, 2000), o = todayOpens();
       if (!OWNER_AREAS[b.area]) return send(res, 400, { error: "bad area" });
       o.go[b.area] = (o.go[b.area] || 0) + 1;
@@ -207,7 +236,7 @@ http.createServer(async (req, res) => {
     }
     if (u.pathname === "/api/open" && req.method === "GET") return send(res, 200, openView());
     if (u.pathname === "/api/open" && req.method === "POST") {
-      if (!allowed("o" + ip, 12, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
+      if (!allowed("o" + ip, 12, 60000) || !allowed("O" + ip0, 600, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
       const b = await body(req, 2000), o = todayOpens();
       if (b.cancel) { o.list = o.list.filter((x) => x.key !== String(b.cancel)); }
       else {
@@ -247,8 +276,11 @@ http.createServer(async (req, res) => {
       let p = decodeURIComponent(u.pathname); if (p.endsWith("/")) p += "index.html";
       const f = path.resolve(WEB, "." + path.posix.normalize(p));
       if (f.startsWith(WEB + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) {
-        res.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream", "cache-control": f.endsWith(".html") ? "no-cache" : "public, max-age=3600" });
-        return fs.createReadStream(f).pipe(res);
+        const e = fileEntry(f), useGz = e.gz && gz(req);
+        const cc = f.endsWith(".html") ? "no-cache" : /[\\/]assets[\\/]/.test(f) ? "public, max-age=31536000, immutable" : "public, max-age=600";
+        if (req.headers["if-none-match"] === e.etag) { res.writeHead(304, { etag: e.etag, "cache-control": cc }); return res.end(); }
+        res.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream", "cache-control": cc, etag: e.etag, vary: "accept-encoding", ...(useGz ? { "content-encoding": "gzip" } : {}) });
+        return res.end(useGz ? e.gz : e.raw);
       }
     }
     send(res, 404, { error: "not found" });
