@@ -34,12 +34,15 @@ const COUPON = 10; // 골목이 확정되면 '갈게요' 손님에게 주는 할
 const SEONGSU = "3110131"; // 성수동카페거리
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // ?app=owner · ?app=citizen: 이야기 없이 휴대폰 앱 한 화면만 보여 준다
+// ?mock=1: 발표·소개용 예시 화면. 서버에 아무것도 보내지 않고, 이 탭 안에서만 골목·갈게요·쿠폰이 움직인다
+const MOCK = new URLSearchParams(location.search).get("mock") === "1";
 const APP = (() => { const a = new URLSearchParams(location.search).get("app"); return a === "owner" || a === "citizen" ? a : null; })();
 const phone = () => innerWidth <= 1040 || !!APP;
 if (APP) {
   document.documentElement.classList.add("app", `app-${APP}`);
   const bar = document.getElementById("appbar"); bar.hidden = false;
-  bar.querySelectorAll("[data-app]").forEach((a) => a.classList.toggle("on", a.dataset.app === APP));
+  bar.querySelectorAll("[data-app]").forEach((a) => { a.classList.toggle("on", a.dataset.app === APP); if (MOCK) a.href += "&mock=1"; });
+  if (MOCK) bar.insertAdjacentHTML("beforeend", `<span class="mockpill">예시 화면</span>`);
   document.title = APP === "owner" ? "골목예보 · 사장님 앱" : "골목예보 · 시민 앱";
   const ch = document.getElementById(APP === "owner" ? "owner" : "late");
   ch.classList.add("app-on");
@@ -279,7 +282,7 @@ async function main() {
   let h = START, playing = !calm, mode = "night", selected = null, last = performance.now(), frameNo = 0;
   let torch = null, torchUntil = 0, hands = false, flying = false, wish = {}, wishTotal = 0, pulseAt = {}, opened = new Set();
   let OM = null, ind = "CS100001", ownerOk = false, ownerSig = "", opens = { Q: 5, total: 0, byArea: {}, go: {}, recent: [] }, events = [], ownerArea = OWNERS[0].area, until = "24:00", tween = null;
-  const myKeys = (() => { try { return JSON.parse(sessionStorage.getItem("gy-open") || "{}"); } catch { return {}; } })();
+  const myKeys = MOCK ? (JSON.parse(sessionStorage.getItem("gy-mock") || "{}").keys || {}) : (() => { try { return JSON.parse(sessionStorage.getItem("gy-open") || "{}"); } catch { return {}; } })();
   const ptr = { x: 0.5, y: 0.5 };
   const feats = D.geo.features.filter((f) => D.byId.has(f.properties.id));
   const overviewZoom = () => clamp(Math.log2(stage.clientWidth / 760) + 10.75, 9.4, 11.4);
@@ -372,7 +375,11 @@ async function main() {
 
   // 여기 열어줘 · 오늘 늦게까지 여는 골목
   async function refreshWish() { try { const j = await getJSON(`${api()}/api/wish`, 5000); const now = performance.now(); for (const k in j.wish) if (j.wish[k] !== wish[k]) pulseAt[k] = now; wish = j.wish; wishTotal = j.total; drawLate(); } catch { drawLate(true); } }
+  // 예시 화면용 가짜 집계(서버와 같은 모양으로 돌려준다)
+  const mk = MOCK && JSON.parse(sessionStorage.getItem("gy-mock") || "null") || { list: { "건대입구역": [5, "24:00"], "성수카페거리": [3, "24:00"], "잠실새내역": [5, "01:00"] }, go: { "건대입구역": 23, "성수카페거리": 12, "잠실새내역": 8 } };
+  const mockView = () => (sessionStorage.setItem("gy-mock", JSON.stringify({ ...mk, my: [...myGo], keys: myKeys })), { Q: 5, byArea: Object.fromEntries(Object.entries(mk.list).map(([a, [n, l]]) => [a, { n, demo: 0, latest: l, ok: n >= 5 }])), go: { ...mk.go }, recent: [] });
   async function refreshOpens() {
+    if (MOCK) return setOpens(mockView());
     try { setOpens(await getJSON(`${api()}/api/open`, 5000)); } catch {}
   }
   function setOpens(j) {
@@ -383,7 +390,7 @@ async function main() {
     if (mode === "owner" && changed && !document.querySelector("#ownerBody button:disabled")) { drawOwner(); if (ownerOk && !wasOk && myKeys[ownerArea]) tweenTo(23.5, 2.6); }
   }
   const Qn = () => opens.Q || 5;
-  const myGo = new Set((() => { try { return JSON.parse(sessionStorage.getItem("gy-go") || "[]"); } catch { return []; } })());
+  const myGo = MOCK ? new Set(mk.my || ["건대입구역"]) : new Set((() => { try { return JSON.parse(sessionStorage.getItem("gy-go") || "[]"); } catch { return []; } })());
   const qbar = (n) => `<span class="qbar"><i style="width:${Math.min(100, (n / Qn()) * 100).toFixed(0)}%"></i></span>`;
   const liveOf = (area) => (live?.areas || []).find((x) => x.area === area);
   const emo = (area) => (opens.byArea[area]?.ok ? "🌙" : CONGEST[liveOf(area)?.congest] || "⚪");
@@ -396,7 +403,8 @@ async function main() {
     const coupons = OWNERS.filter((o) => opens.byArea[o.area]?.ok && myGo.has(o.area));
     const at = (live?.areas?.[0]?.at || "").slice(11, 16);
     el.innerHTML = `
-      ${coupons.map((o) => `<div class="coupon"><span>🎟</span><div><b>${o.label} ${COUPON}% 할인</b><small>오늘 ${opens.byArea[o.area].latest}까지 · 골목의 같이 연 가게에서 이 화면을 보여 주세요</small></div></div>`).join("")}
+      ${MOCK ? `<div class="coupon lucky"><span>🎲</span><div><b>오늘의 깜짝 쿠폰 · 잠실새내 생맥주 1잔</b><small>새로 열린 골목 기념 · 선착순 30명 중 당첨 · 오늘 01:00까지</small></div></div>` : ""}
+      ${coupons.map((o) => `<div class="coupon"><span>🎟</span><div><b>${o.label} ${COUPON}% 할인 예약</b><small>오늘 ${opens.byArea[o.area].latest}까지 · 골목의 같이 연 가게에서 이 화면을 보여 주세요</small></div></div>`).join("")}
       <div class="tonight glass light">
         <div class="tn-head"><b>오늘 밤 지도</b><span>${at ? `${at} 기준 · ` : ""}${live?.src || "서울시 실시간 도시데이터"}</span></div>
         <div class="legend"><span>🌙 늦게까지 열어요</span><span>🟢 여유</span><span>🟡 보통</span><span>🟠 약간 붐빔</span><span>🔴 붐빔</span></div>
@@ -419,6 +427,7 @@ async function main() {
   }
   async function pledge(area, btn) {
     btn.disabled = true;
+    if (MOCK) { myGo.add(area); mk.go[area] = (mk.go[area] || 0) + 1; return setOpens(mockView()); }
     try {
       const r = await fetch(`${api()}/api/go`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area }), signal: AbortSignal.timeout(6000) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
@@ -471,7 +480,7 @@ async function main() {
             <p>${ok ? `${o.label} 가게 ${n}곳이 같이 엽니다. 시민 앱 지도에 켜졌고, 갈게요를 누른 손님 <b>${g}명</b>에게 ${COUPON}% 할인 쿠폰이 나갔습니다.`
               : `저녁 7시까지 ${Qn()}곳이 모이면 골목 연장이 확정되고 시민 앱에 켜집니다. 모이지 않으면 평소대로 닫으시면 됩니다.`}</p>
             ${quorum}
-            ${ok ? "" : `<button class="btn ghost" type="button" id="ownerFill">시연: 이웃 가게 약속 채우기</button>`}<div class="row"><a class="btn" href="${APP ? "?app=citizen" : "#late"}">시민 앱에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
+            ${ok ? "" : `<button class="btn ghost" type="button" id="ownerFill">시연: 이웃 가게 약속 채우기</button>`}<div class="row"><a class="btn" href="${APP ? `?app=citizen${MOCK ? "&mock=1" : ""}` : "#late"}">시민 앱에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
           : `<div class="inds">${Object.entries(om).map(([c, x]) => `<button type="button" data-ind="${c}" class="${c === ind ? "on" : ""}">${x.name}</button>`).join("")}</div>
             <div class="call ${worth ? "go" : ""}"><span class="e">${worth ? "🟢" : "⚪"}</span><div><b>${worth ? "오늘은 열 만해요" : "오늘은 평소대로 닫아도 돼요"}</b>${m ? `<small>한 시간 더 열면 매출 <em>+${man(hourW)}</em> · 아르바이트 ${man(wage)}</small>` : `<small>${head}</small>`}</div></div>
             ${quorum}
@@ -499,9 +508,14 @@ async function main() {
       delete myKeys[o.area]; saveKeys(); drawOwner(); tweenTo(16, 1.2);
     };
   }
-  const saveKeys = () => { try { sessionStorage.setItem("gy-open", JSON.stringify(myKeys)); } catch {} };
+  const saveKeys = () => { if (MOCK) return; try { sessionStorage.setItem("gy-open", JSON.stringify(myKeys)); } catch {} };
   async function openShop(o, btn, fill) {
     btn.disabled = true; btn.textContent = "보내는 중…";
+    if (MOCK) {
+      const e = mk.list[o.area] || [0, until]; mk.list[o.area] = [fill ? 5 : Math.min(5, e[0] + 1), fill ? myKeys[o.area].until : until];
+      if (!fill) myKeys[o.area] = { key: "mock", until };
+      setOpens(mockView()); drawOwner(); if (mk.list[o.area][0] >= 5) tweenTo(23.5, 2.6); return;
+    }
     try {
       const u = fill ? myKeys[o.area].until : until;
       const r = await fetch(`${api()}/api/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fill ? { area: o.area, until: u, fill } : { area: o.area, until: u }), signal: AbortSignal.timeout(6000) });
