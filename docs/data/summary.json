@@ -1,0 +1,64 @@
+{
+ "source": "서울 열린데이터광장 상권분석서비스: 추정매출-상권(OA-15572) 2025년, 길단위인구-상권(OA-15568), 영역-상권(OA-15560)",
+ "collected": "2026-12-18",
+ "period": [
+  "20251",
+  "20252",
+  "20253",
+  "20254"
+ ],
+ "bands": [
+  "00~06",
+  "06~11",
+  "11~14",
+  "14~17",
+  "17~21",
+  "21~24"
+ ],
+ "districts": 1577,
+ "ranked": 1331,
+ "salesShare": [
+  0.0352,
+  0.1196,
+  0.2615,
+  0.2457,
+  0.2618,
+  0.0762
+ ],
+ "flowShare": [
+  0.2377,
+  0.2037,
+  0.1299,
+  0.1314,
+  0.1741,
+  0.1233
+ ],
+ "medianKeep": 0.393,
+ "medianKeepFood": 0.517,
+ "sleepTotal": 927340139004,
+ "sleepFoodTotal": 202667355144,
+ "nightSalesTotal": 7063551378127,
+ "salesTotal": 92658231006581,
+ "byType": {
+  "골목상권": {
+   "n": 1039,
+   "nightSalesShare": 0.093,
+   "nightFlowShare": 0.1299
+  },
+  "관광특구": {
+   "n": 6,
+   "nightSalesShare": 0.0797,
+   "nightFlowShare": 0.0876
+  },
+  "발달상권": {
+   "n": 249,
+   "nightSalesShare": 0.0783,
+   "nightFlowShare": 0.1094
+  },
+  "전통시장": {
+   "n": 283,
+   "nightSalesShare": 0.0483,
+   "nightFlowShare": 0.1208
+  }
+ }
+}

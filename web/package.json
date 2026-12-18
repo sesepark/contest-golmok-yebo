@@ -1,0 +1,20 @@
+{
+  "name": "golmok-yebo",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "rm -rf ../docs/assets ../docs/data ../docs/index.html ../docs/survey.html && vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@deck.gl/core": "^9.0.0",
+    "@deck.gl/layers": "^9.0.0",
+    "@deck.gl/mapbox": "^9.0.0",
+    "maplibre-gl": "^4.7.1"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}

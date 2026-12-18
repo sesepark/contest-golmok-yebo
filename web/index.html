@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070c" />
+    <title>골목예보 · 서울 밤의 빈칸을 예보합니다</title>
+    <meta name="description" content="밤 9시, 사람은 남아 있는데 매출은 사라지는 서울의 골목을 공공데이터로 찾습니다." />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+    <script src="./config.js"></script>
+  </head>
+  <body>
+    <div id="map" aria-label="서울 상권 지도"></div>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <header class="brand">
+      <div class="logo"><span class="dot"></span>골목예보</div>
+      <p class="tagline">서울 밤의 빈칸을 예보합니다</p>
+    </header>
+
+    <nav class="tabs" id="tabs">
+      <button data-mode="night" class="on">서울의 밤</button>
+      <button data-mode="pick">달빛야장 2기 후보</button>
+    </nav>
+
+    <aside class="panel" id="panel" hidden></aside>
+
+    <section class="clock" aria-live="polite">
+      <div class="time" id="clockTime">19:00</div>
+      <div class="band" id="clockBand">17~21시 집계</div>
+    </section>
+
+    <section class="caption" id="caption"></section>
+
+    <section class="meters" aria-label="서울 전체 시간당 수준">
+      <div class="meter people">
+        <div class="label"><i></i>거리의 사람<b id="mPeople">100%</b></div>
+        <div class="bar"><span id="barPeople"></span></div>
+      </div>
+      <div class="meter sales">
+        <div class="label"><i></i>가게 매출<b id="mSales">100%</b></div>
+        <div class="bar"><span id="barSales"></span></div>
+      </div>
+      <p class="hint">저녁(17~21시) 시간당 수준을 100으로 봤을 때</p>
+    </section>
+
+    <section class="timeline">
+      <button id="play" class="play" aria-label="재생/멈춤">❚❚</button>
+      <div class="track">
+        <input id="scrub" type="range" min="17" max="30" step="0.02" value="17" aria-label="시각" />
+        <div class="ticks"><span>17시</span><span>21시</span><span>24시</span><span>03시</span><span>06시</span></div>
+      </div>
+    </section>
+
+    <aside class="card" id="card" hidden></aside>
+
+    <footer class="source">
+      자료: 서울 열린데이터광장 상권분석서비스 추정매출(OA-15572)·길단위인구(OA-15568)·영역(OA-15560), 2025년 4개 분기 · 2026-12-18 수집 · 지도 © OpenFreeMap © OpenMapTiles © OpenStreetMap
+    </footer>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,171 @@
+// 골목예보 서버: 서울 실시간 도시데이터 기록 + 작은 공개 API. 의존성 없음 (Node 20+).
+//   - 5분마다 관심 장소의 실시간 인구·카드결제를 받아 data/live-YYYYMMDD.jsonl 에 쌓는다.
+//   - GET  /api/live            가장 최근 기록 (장소별)
+//   - GET  /api/history?area=   한 장소의 기록 (최근 36시간)
+//   - GET  /api/wish            "여기 열어줘" 집계
+//   - POST /api/wish            {id} 한 표 추가
+//   - POST /api/survey          골목 불빛 조사 결과 저장
+//   - GET  /api/survey          저장된 조사 요약
+// 서울시 API는 HTTP(8088)만 제공하므로 브라우저가 직접 부를 수 없어 서버가 대신 부른다.
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+
+const KEY = (process.env.SEOUL_KEY || "").trim();
+const PORT = +(process.env.PORT || 8790);
+const DATA = process.env.DATA_DIR || path.join(import.meta.dirname, "data");
+const EVERY_MS = 5 * 60 * 1000;
+const AREAS = (process.env.AREAS ||
+  "성수카페거리,뚝섬역,서울숲공원,건대입구역,홍대 관광특구,강남역,명동 관광특구,이태원 관광특구,잠실 관광특구,광화문·덕수궁,왕십리역,연남동,가로수길,사당역,창동 신경제 중심지,북촌한옥마을,신촌·이대역,용리단길,압구정로데오거리,익선동"
+).split(",").map((s) => s.trim()).filter(Boolean);
+
+fs.mkdirSync(DATA, { recursive: true });
+const latest = new Map(); // area -> record
+const history = new Map(); // area -> [record]
+const kst = (d = new Date()) => new Date(d.getTime() + 9 * 3600 * 1000).toISOString().replace("Z", "+09:00");
+const dayFile = () => path.join(DATA, `live-${kst().slice(0, 10).replace(/-/g, "")}.jsonl`);
+const num = (v) => (v === "" || v == null || isNaN(+v) ? null : +v);
+
+function slim(c) {
+  const p = (c.LIVE_PPLTN_STTS || [])[0] || {};
+  const m = c.LIVE_CMRCL_STTS || {};
+  return {
+    at: kst(), area: c.AREA_NM, code: c.AREA_CD,
+    pTime: p.PPLTN_TIME, congest: p.AREA_CONGEST_LVL, pMin: num(p.AREA_PPLTN_MIN), pMax: num(p.AREA_PPLTN_MAX),
+    resident: num(p.RESNT_PPLTN_RATE), age: [0, 10, 20, 30, 40, 50, 60, 70].map((a) => num(p[`PPLTN_RATE_${a}`])),
+    fcst: (p.FCST_PPLTN || []).map((f) => ({ t: f.FCST_TIME, lvl: f.FCST_CONGEST_LVL, min: num(f.FCST_PPLTN_MIN), max: num(f.FCST_PPLTN_MAX) })),
+    cTime: m.CMRCL_TIME, cLvl: m.AREA_CMRCL_LVL, cCnt: num(m.AREA_SH_PAYMENT_CNT), cMin: num(m.AREA_SH_PAYMENT_AMT_MIN), cMax: num(m.AREA_SH_PAYMENT_AMT_MAX),
+    rsb: Array.isArray(m.CMRCL_RSB)
+      ? m.CMRCL_RSB.map((r) => ({ l: r.RSB_LRG_CTGR, m: r.RSB_MID_CTGR, lvl: r.RSB_PAYMENT_LVL, cnt: num(r.RSB_SH_PAYMENT_CNT), min: num(r.RSB_SH_PAYMENT_AMT_MIN), max: num(r.RSB_SH_PAYMENT_AMT_MAX), shops: num(r.RSB_MCT_CNT) }))
+      : [],
+    events: (c.EVENT_STTS || []).slice(0, 8).map((e) => ({ name: e.EVENT_NM, period: e.EVENT_PERIOD, place: e.EVENT_PLACE })),
+    temp: num(((c.WEATHER_STTS || [])[0] || {}).TEMP),
+  };
+}
+
+async function fetchArea(area) {
+  const url = `http://openapi.seoul.go.kr:8088/${KEY}/json/citydata/1/5/${encodeURIComponent(area)}`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(25000) });
+  const j = await r.json();
+  if (!j.CITYDATA) throw new Error(JSON.stringify(j.RESULT || j).slice(0, 160));
+  return slim(j.CITYDATA);
+}
+
+function remember(rec) {
+  latest.set(rec.area, rec);
+  const h = history.get(rec.area) || [];
+  // 같은 관측 시각이면 덮어쓴다 (서울시 값은 5분마다 바뀐다)
+  if (h.length && h[h.length - 1].pTime === rec.pTime && h[h.length - 1].cTime === rec.cTime) h[h.length - 1] = rec;
+  else h.push(rec);
+  while (h.length > 600) h.shift();
+  history.set(rec.area, h);
+}
+
+async function poll() {
+  if (!KEY) return console.error("SEOUL_KEY 없음: 기록하지 않는다");
+  let ok = 0;
+  const lines = [];
+  for (const area of AREAS) {
+    try {
+      const rec = await fetchArea(area);
+      const prev = latest.get(rec.area);
+      if (!prev || prev.pTime !== rec.pTime || prev.cTime !== rec.cTime) lines.push(JSON.stringify(rec));
+      remember(rec);
+      ok++;
+    } catch (e) {
+      console.error(kst(), "실패", area, String(e.message || e).slice(0, 140));
+    }
+    await new Promise((r) => setTimeout(r, 350));
+  }
+  if (lines.length) fs.appendFileSync(dayFile(), lines.join("\n") + "\n");
+  console.log(kst(), `수집 ${ok}/${AREAS.length}, 새 기록 ${lines.length}`);
+}
+
+// 재시작해도 오늘·어제 기록을 다시 읽는다
+for (const f of fs.readdirSync(DATA).filter((f) => /^live-\d{8}\.jsonl$/.test(f)).sort().slice(-2)) {
+  for (const line of fs.readFileSync(path.join(DATA, f), "utf8").split("\n")) {
+    if (!line) continue;
+    try { remember(JSON.parse(line)); } catch {}
+  }
+}
+
+// "여기 열어줘"
+const wishFile = path.join(DATA, "wish.json");
+let wish = {};
+try { wish = JSON.parse(fs.readFileSync(wishFile, "utf8")); } catch {}
+let wishDirty = false;
+setInterval(() => { if (wishDirty) { wishDirty = false; fs.writeFile(wishFile, JSON.stringify(wish), () => {}); } }, 2000);
+const hits = new Map(); // ip -> [timestamps]
+function allowed(ip, max, perMs) {
+  const now = Date.now();
+  const a = (hits.get(ip) || []).filter((t) => now - t < perMs);
+  if (a.length >= max) { hits.set(ip, a); return false; }
+  a.push(now); hits.set(ip, a);
+  return true;
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some((t) => now - t < 600000)) hits.delete(k); }, 60000);
+
+function send(res, code, body) {
+  const s = JSON.stringify(body);
+  res.writeHead(code, {
+    "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
+    "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type",
+  });
+  res.end(s);
+}
+function body(req, limit = 400_000) {
+  return new Promise((resolve, reject) => {
+    let n = 0; const chunks = [];
+    req.on("data", (c) => { n += c.length; if (n > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
+    req.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}")); } catch (e) { reject(e); } });
+    req.on("error", reject);
+  });
+}
+
+http.createServer(async (req, res) => {
+  const u = new URL(req.url, "http://x");
+  const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").toString().split(",")[0].trim();
+  try {
+    if (req.method === "OPTIONS") return send(res, 204, {});
+    if (u.pathname === "/api/health") return send(res, 200, { ok: true, at: kst(), areas: latest.size });
+    if (u.pathname === "/api/live") return send(res, 200, { at: kst(), areas: [...latest.values()] });
+    if (u.pathname === "/api/history") {
+      const h = history.get(u.searchParams.get("area") || "") || [];
+      return send(res, 200, { area: u.searchParams.get("area"), rows: h.map((r) => ({ at: r.at, pTime: r.pTime, pMin: r.pMin, pMax: r.pMax, congest: r.congest, cTime: r.cTime, cCnt: r.cCnt, cMin: r.cMin, cMax: r.cMax, cLvl: r.cLvl, rsb: r.rsb })) });
+    }
+    if (u.pathname === "/api/wish" && req.method === "GET") return send(res, 200, { total: Object.values(wish).reduce((a, b) => a + b, 0), wish });
+    if (u.pathname === "/api/wish" && req.method === "POST") {
+      if (!allowed(ip, 30, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
+      const { id } = await body(req, 2000);
+      if (!/^\d{7}$/.test(String(id))) return send(res, 400, { error: "bad id" });
+      wish[id] = (wish[id] || 0) + 1; wishDirty = true;
+      return send(res, 200, { id, count: wish[id], total: Object.values(wish).reduce((a, b) => a + b, 0) });
+    }
+    if (u.pathname === "/api/survey" && req.method === "POST") {
+      if (!allowed("s" + ip, 20, 3600000)) return send(res, 429, { error: "too many" });
+      const b = await body(req);
+      const name = `survey-${kst().replace(/[-:+]/g, "").slice(0, 15)}-${Math.random().toString(36).slice(2, 6)}.json`;
+      fs.writeFileSync(path.join(DATA, name), JSON.stringify(b));
+      return send(res, 200, { ok: true, saved: name });
+    }
+    if (u.pathname === "/api/survey" && req.method === "GET") {
+      const out = [];
+      for (const f of fs.readdirSync(DATA).filter((f) => f.startsWith("survey-"))) {
+        try {
+          const j = JSON.parse(fs.readFileSync(path.join(DATA, f), "utf8"));
+          for (const p of j.passes || [j]) {
+            const taps = p.taps || [];
+            out.push({ file: f, alley: p.alley, startedAt: p.startedAt, endedAt: p.endedAt, total: taps.length, open: taps.filter((t) => t.state === "open").length });
+          }
+        } catch {}
+      }
+      return send(res, 200, { surveys: out });
+    }
+    send(res, 404, { error: "not found" });
+  } catch (e) {
+    send(res, 400, { error: String(e.message || e).slice(0, 120) });
+  }
+}).listen(PORT, process.env.HOST || "127.0.0.1", () => console.log(kst(), `골목예보 서버 ${PORT}, 장소 ${AREAS.length}곳, 기록 폴더 ${DATA}`));
+
+poll();
+setInterval(poll, EVERY_MS);

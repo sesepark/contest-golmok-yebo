@@ -1,0 +1,8 @@
+.seoul_key
+*.key
+.env
+node_modules/
+dist/
+.venv/
+data-build/raw/
+live-log/
