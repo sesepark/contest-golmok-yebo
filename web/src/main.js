@@ -21,6 +21,16 @@ const OWNERS = [
   { area: "잠실새내역", label: "잠실새내", sub: "예선 1단계", id: "3120225", ll: [127.0826, 37.5105] },
 ];
 const UNTIL = ["23:00", "24:00", "01:00", "02:00"];
+// 서울시 실시간 도시데이터 장소(대략의 중심점). 혼잡도는 서울시가 주는 4단계를 그대로 기호 하나로 보여 준다.
+const PLACE_LL = {
+  "성수카페거리": [127.0534, 37.5426], "잠실새내역": [127.0863, 37.5115], "뚝섬역": [127.0474, 37.5474], "서울숲공원": [127.0374, 37.5444], "건대입구역": [127.0701, 37.5403],
+  "홍대 관광특구": [126.9236, 37.5563], "강남역": [127.0276, 37.4979], "명동 관광특구": [126.9853, 37.5637], "이태원 관광특구": [126.9946, 37.5345], "잠실 관광특구": [127.1, 37.5133],
+  "광화문·덕수궁": [126.9769, 37.57], "왕십리역": [127.0371, 37.5612], "연남동": [126.922, 37.566], "가로수길": [127.023, 37.5207], "사당역": [126.9816, 37.4765],
+  "창동 신경제 중심지": [127.0477, 37.6532], "북촌한옥마을": [126.985, 37.5826], "신촌·이대역": [126.9368, 37.5568], "용리단길": [126.972, 37.53], "압구정로데오거리": [127.04, 37.5273], "익선동": [126.9893, 37.5741],
+};
+const CONGEST = { "여유": "🟢", "보통": "🟡", "약간 붐빔": "🟠", "붐빔": "🔴" };
+const CRANK = { "붐빔": 0, "약간 붐빔": 1, "보통": 2, "여유": 3 };
+const COUPON = 10; // 골목이 확정되면 '갈게요' 손님에게 주는 할인(%)
 const SEONGSU = "3110131"; // 성수동카페거리
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // ?app=owner · ?app=citizen: 이야기 없이 휴대폰 앱 한 화면만 보여 준다
@@ -373,28 +383,37 @@ async function main() {
   const Qn = () => opens.Q || 5;
   const myGo = new Set((() => { try { return JSON.parse(sessionStorage.getItem("gy-go") || "[]"); } catch { return []; } })());
   const qbar = (n) => `<span class="qbar"><i style="width:${Math.min(100, (n / Qn()) * 100).toFixed(0)}%"></i></span>`;
+  const liveOf = (area) => (live?.areas || []).find((x) => x.area === area);
+  const emo = (area) => (opens.byArea[area]?.ok ? "🌙" : CONGEST[liveOf(area)?.congest] || "⚪");
   function drawLate(offline) {
     const el = $("lateBody"); if (!el) return;
     const top = Object.entries(wish).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(([k]) => D.byId.has(k));
     const okN = OWNERS.filter((o) => opens.byArea[o.area]?.ok).length;
-    const soon = events.filter((e) => e.end && OWNERS.some((o) => o.area === e.area)).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 4);
+    const soon = events.filter((e) => e.end && OWNERS.some((o) => o.area === e.area)).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 3);
+    const others = (live?.areas || []).filter((x) => PLACE_LL[x.area] && !OWNERS.some((o) => o.area === x.area) && CONGEST[x.congest]).sort((a, b) => CRANK[a.congest] - CRANK[b.congest]);
+    const coupons = OWNERS.filter((o) => opens.byArea[o.area]?.ok && myGo.has(o.area));
+    const at = (live?.areas?.[0]?.at || "").slice(11, 16);
     el.innerHTML = `
-      <div class="latebox glass light">
-        <div class="lt-head"><b>${okN}</b><span>오늘 밤 늦게까지 여는 골목</span></div>
-        <ul class="openlist">${OWNERS.map((o) => { const a = opens.byArea[o.area], g = opens.go?.[o.area] || 0, n = a?.n || 0;
-          return `<li data-area="${o.area}" class="${a?.ok ? "on" : ""}"><span class="dot"></span><span class="ol-main"><b>${o.label}</b><small>${a?.ok ? `오늘 ${a.latest}까지 열어요` : `가게 ${Qn() - n}곳만 더 모이면 열려요`} · 갈게요 ${g}명${a?.demo ? ` · 시연 ${a.demo}곳 포함` : ""}</small>${qbar(n)}</span><button type="button" class="gobtn" data-go="${o.area}" ${myGo.has(o.area) ? "disabled" : ""}>${myGo.has(o.area) ? "갈게요 ✓" : "갈게요"}</button></li>`; }).join("")}</ul>
-        <p class="fine">갈 생각이 있으면 <b>갈게요</b>를 눌러 주세요. 사장님들이 오늘 밤 올 손님 수를 보고 같이 열기로 정합니다. 실제 서비스에서는 서울 달빛상품권으로 미리 결제하고, 골목이 열리지 않으면 전액 돌려받습니다.</p>
+      ${coupons.map((o) => `<div class="coupon"><span>🎟</span><div><b>${o.label} ${COUPON}% 할인</b><small>오늘 ${opens.byArea[o.area].latest}까지 · 골목의 같이 연 가게에서 이 화면을 보여 주세요</small></div></div>`).join("")}
+      <div class="tonight glass light">
+        <div class="tn-head"><b>오늘 밤 지도</b><span>${at ? `${at} 기준 · ` : ""}서울시 실시간 도시데이터</span></div>
+        <div class="legend"><span>🌙 늦게까지 열어요</span><span>🟢 여유</span><span>🟡 보통</span><span>🟠 약간 붐빔</span><span>🔴 붐빔</span></div>
+        <ul class="tn-list">${OWNERS.map((o) => { const a = opens.byArea[o.area], g = opens.go?.[o.area] || 0, n = a?.n || 0, mine = myGo.has(o.area);
+          return `<li data-area="${o.area}" class="svc ${a?.ok ? "on" : ""}"><span class="e">${emo(o.area)}</span><span class="t"><b>${o.label}</b><small>${a?.ok ? `${a.latest}까지 열어요 · 갈게요 누르면 ${COUPON}% 할인` : `가게 ${Qn() - n}곳 더 모이면 열려요`}${g ? ` · ${g}명 갈게요` : ""}${a?.demo ? ` · 시연 ${a.demo}곳 포함` : ""}</small></span><button type="button" class="gobtn" data-go="${o.area}" ${mine ? "disabled" : ""}>${mine ? "갈게요 ✓" : "갈게요"}</button></li>`; }).join("")}
+          ${others.map((x) => `<li data-place="${x.area}"><span class="e">${CONGEST[x.congest]}</span><span class="t"><b>${x.area}</b></span><span class="w">${x.congest}</span></li>`).join("")}</ul>
+        ${offline ? `<p class="fine">지금은 집계 서버에 닿지 않습니다. 다시 연결되면 반영됩니다.</p>` : ""}
       </div>
-      <div class="evbox glass light"><h4>공연·경기가 끝나면</h4>
-        ${soon.length ? `<ul>${soon.map((e) => { const o = OWNERS.find((x) => x.area === e.area), a = opens.byArea[e.area]; return `<li><b>${e.end}${e.guess ? "쯤" : ""}</b><span>${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 24)}<small>${e.place.slice(0, 16)} 끝나고 → ${o.label} ${a?.ok ? `${a.latest}까지 열어요` : `${Qn() - (a?.n || 0)}곳만 더 모이면 열려요`}</small></span></li>`; }).join("")}</ul>`
-          : `<p>오늘 세 골목 근처에 등록된 공연·행사는 없습니다.</p>`}
-        <p class="fine">공연이 끝나기 30분 전, 관객에게 근처에 문 연 골목과 쿠폰을 알려 드립니다.</p></div>
-      <div class="wishbox glass light"><div class="total">${wishTotal.toLocaleString()}<small>표 · 여기 열어줘</small></div>
-        <p>${offline ? "지금은 집계 서버에 닿지 않습니다. 다시 연결되면 반영됩니다." : "가고 싶은 골목이 닫혀 있나요? 지도에서 그 골목을 누르고 <b>여기 열어줘</b>를 남겨 주세요. 표가 많은 골목부터 상인회에 같이 열기를 제안합니다."}</p></div>
-      ${top.length ? `<h4 class="sub">가장 많이 불린 골목</h4><ol class="rank">${top.map(([k, v], i) => { const d = D.byId.get(k); return `<li data-id="${k}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${v}<small>표</small></span></li>`; }).join("")}</ol>` : ""}
+      ${soon.length ? `<div class="evbox glass light"><h4>🎭 공연이 끝나면</h4><ul>${soon.map((e) => { const o = OWNERS.find((x) => x.area === e.area); return `<li><b>${e.end}${e.guess ? "쯤" : ""}</b><span>${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 22)}<small>끝나고 → ${emo(e.area)} ${o.label}</small></span></li>`; }).join("")}</ul></div>` : ""}
+      <div class="perks glass light"><h4>오늘 밤 혜택</h4>
+        <p>🎟 <b>갈게요 할인</b> · 골목이 열리면 갈게요를 누른 분께 ${COUPON}% 할인 쿠폰</p>
+        <p>🌙 <b>달빛상품권</b> · 달빛야장 상권(건대입구 등)에서 17~24시 10% 할인</p>
+        <p>👟 <b>손목닥터9988 밤 산책</b> · 열린 골목을 인증 장소로 넣자고 서울시에 제안합니다</p></div>
+      <div class="wishbox glass light"><p>가고 싶은 골목이 닫혀 있나요? 지도에서 그 골목을 누르고 <b>여기 열어줘</b>를 남겨 주세요. 지금까지 <b>${wishTotal.toLocaleString()}표</b>.</p></div>
+      ${top.length && !APP ? `<h4 class="sub">가장 많이 불린 골목</h4><ol class="rank">${top.map(([k, v], i) => { const d = D.byId.get(k); return `<li data-id="${k}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${v}<small>표</small></span></li>`; }).join("")}</ol>` : ""}
       <div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="사장님 앱 QR 코드" width="112" height="112" /><div><b>휴대폰으로 직접 눌러 보세요</b><p>사장님 앱에서 같이 열기를 약속하고, 다섯 곳이 모이면 이 지도에 골목이 켜집니다.</p></div></div>`;
     el.querySelectorAll("li[data-id]").forEach((li) => { li.onclick = () => goTo(li.dataset.id); });
     el.querySelectorAll("li[data-area]").forEach((li) => { li.onclick = () => { const o = OWNERS.find((x) => x.area === li.dataset.area); fly({ center: o.ll, zoom: 14.2, pitch: 58 }); }; });
+    el.querySelectorAll("li[data-place]").forEach((li) => { li.onclick = () => fly({ center: PLACE_LL[li.dataset.place], zoom: 13.6, pitch: 50 }); });
     el.querySelectorAll("[data-go]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); pledge(b.dataset.go, b); }; });
   }
   async function pledge(area, btn) {
@@ -440,28 +459,31 @@ async function main() {
     const head = f22 ? `오늘 밤 ${hr(f22)}시, ${o.label}에 <span class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</span>이 예상됩니다` : `오늘 밤에도 ${o.label}에는 사람이 많을 것으로 예상됩니다`;
     const ev = events.filter((e) => e.area === o.area && e.end).sort((a, b) => a.km - b.km).slice(0, 2);
     const key = myKeys[o.area], done = !!key, a = opens.byArea[o.area], n = a?.n || 0, g = opens.go?.[o.area] || 0, ok = !!a?.ok;
-    const quorum = `<div class="quorum"><div class="qhead"><span>${o.label} 같이 열기</span><b>${n}/${Qn()}곳</b></div>${qbar(n)}<small>갈게요 <b>${g}명</b> · 공연 관객과 시민이 오늘 밤 오겠다고 약속한 수${a?.demo ? ` · 시연 이웃 ${a.demo}곳 포함` : ""}</small></div>`;
+    const quorum = `<div class="quorum"><div class="qhead"><span>같이 열기 ${n}/${Qn()}곳 · 오겠다는 손님 <b class="g">${g}명</b></span><b>${n}/${Qn()}</b></div>${qbar(n)}${a?.demo ? `<small>시연 이웃 ${a.demo}곳 포함</small>` : ""}</div>`;
     $("ownerBody").innerHTML = `
       <div class="phone reveal is-visible"><div class="screen">
         <div class="status"><span>오후 4:00</span><span>${o.label} 사장님</span></div>
         <div class="seg">${OWNERS.map((x) => `<button type="button" data-area="${x.area}" class="${x.area === o.area ? "on" : ""}">${x.label}<small>${x.sub}</small></button>`).join("")}</div>
         <div class="noti glass light ${done && ok ? "done" : ""}">
           <div class="from"><span class="lamp"></span>골목예보 · 오늘 밤 예보</div>
-          ${done ? "" : `<div class="inds">${Object.entries(om).map(([c, x]) => `<button type="button" data-ind="${c}" class="${c === ind ? "on" : ""}">${x.name}</button>`).join("")}</div>`}
-          <h5>${done ? (ok ? `골목 연장 확정 · 오늘 ${a.latest}까지` : `약속했습니다 · ${n}/${Qn()}곳`) : m ? `오늘 밤 한 시간 더 열면<br />매출 약 <span class="c-sales">${man(hourW)}</span>이 예상됩니다` : head}</h5>
-          ${done ? (ok ? `<p>${o.label} 가게 ${n}곳이 같이 엽니다. 시민 앱 지도의 ${o.label}에 불이 켜졌고, 근처 공연 관객에게도 안내가 갑니다. 내일 아침, 오늘 밤 카드 결제가 지난주 같은 요일보다 얼마나 늘었는지 알려 드릴게요.</p>`
-              : `<p>저녁 7시까지 ${Qn()}곳이 모이면 골목 전체 연장이 확정되고 시민 앱 지도에 켜집니다. 모이지 않으면 평소대로 닫으시면 됩니다.</p>`)
-            : `${m ? `<div class="money"><div><span>평소 ${DOWN[dw]}요일 하루 매출</span><b>${man(dayW)}</b></div><div class="hl"><span>밤 9시~자정 한 시간</span><b>${man(hourW)}</b></div><div><span>아르바이트 1명 한 시간</span><b>${man(wage)}</b></div></div>
-          <p class="basis">${o.label} ${m.name} 가게 ${m.stores}곳의 ${OM.quarter} 평균입니다(서울시 상권분석 추정매출 ÷ 점포 수, ${DOWN[dw]}요일 보정). 밤에 닫은 가게까지 나눈 값이라 실제보다 낮게 잡혔습니다.</p>` : ""}
-          <p>${f22 ? `오늘 밤 ${hr(f22)}시 ${o.label}에 <b class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</b>이 예상됩니다${keep != null ? `(저녁의 ${Math.round(keep * 100)}%)` : ""}. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐입니다(서울 평균 ${pct(avg, 1)}).</p>
-          <p class="verdict ${worth ? "go" : ""}">${worth ? "오늘은 한 시간 더 열어 볼 만한 밤입니다" : "오늘은 평소대로 닫아도 되는 밤입니다"}${m ? `<small>예상 매출이 인건비의 2배를 넘으면 '열어 볼 만한 밤'으로 봅니다</small>` : ""}</p>`}
-          ${fc.length && !done ? `<div class="bars">${fc.slice(0, 10).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${hr(f)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
-          <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없습니다</span>`}</div>
-          ${quorum}
-          ${done ? `${ok ? "" : `<button class="btn ghost" type="button" id="ownerFill">시연: 이웃 가게 약속 채우기</button>`}<div class="row"><a class="btn" href="${APP ? "?app=citizen" : "#late"}">시민 앱에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
-            : `<div class="untl"><span>오늘 마감</span>${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${u}</button>`).join("")}</div>
-          <button class="btn" type="button" id="ownerOpen">${Qn()}곳이 모이면 같이 한 시간 더 열기</button>
-          <p class="pledge-note">혼자 열지 않습니다. 저녁 7시까지 ${Qn()}곳이 모이지 않으면 아무도 연장하지 않습니다.</p>`}
+          ${done ? `<h5>${ok ? `🌙 골목 연장 확정 · 오늘 ${a.latest}까지` : `약속했습니다 · ${n}/${Qn()}곳`}</h5>
+            <p>${ok ? `${o.label} 가게 ${n}곳이 같이 엽니다. 시민 앱 지도에 켜졌고, 갈게요를 누른 손님 <b>${g}명</b>에게 ${COUPON}% 할인 쿠폰이 나갔습니다. 내일 아침, 오늘 밤 카드 결제가 지난주 같은 요일보다 얼마나 늘었는지 알려 드릴게요.`
+              : `저녁 7시까지 ${Qn()}곳이 모이면 골목 연장이 확정되고 시민 앱에 켜집니다. 모이지 않으면 평소대로 닫으시면 됩니다.`}</p>
+            ${quorum}
+            ${ok ? "" : `<button class="btn ghost" type="button" id="ownerFill">시연: 이웃 가게 약속 채우기</button>`}<div class="row"><a class="btn" href="${APP ? "?app=citizen" : "#late"}">시민 앱에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
+          : `<div class="inds">${Object.entries(om).map(([c, x]) => `<button type="button" data-ind="${c}" class="${c === ind ? "on" : ""}">${x.name}</button>`).join("")}</div>
+            <div class="call ${worth ? "go" : ""}"><span class="e">${worth ? "🟢" : "⚪"}</span><div><b>${worth ? "오늘은 열 만해요" : "오늘은 평소대로 닫아도 돼요"}</b>${m ? `<small>한 시간 더 열면 매출 <em>+${man(hourW)}</em> · 아르바이트 ${man(wage)}</small>` : `<small>${head}</small>`}</div></div>
+            ${quorum}
+            <div class="untl"><span>오늘 마감</span>${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${u}</button>`).join("")}</div>
+            <button class="btn" type="button" id="ownerOpen">${Qn()}곳이 모이면 같이 한 시간 더 열기</button>
+            <p class="pledge-note">${Qn()}곳이 모이지 않으면 아무도 연장하지 않습니다. 확정되면 갈게요 손님에게 ${COUPON}% 할인이 나갑니다.</p>
+            <details class="more"><summary>근거 보기</summary>
+              ${m ? `<div class="money"><div><span>평소 ${DOWN[dw]}요일 하루 매출</span><b>${man(dayW)}</b></div><div class="hl"><span>밤 9시~자정 한 시간</span><b>${man(hourW)}</b></div><div><span>아르바이트 1명 한 시간</span><b>${man(wage)}</b></div></div>
+              <p class="basis">${o.label} ${m.name} 가게 ${m.stores}곳의 ${OM.quarter} 평균입니다(서울시 상권분석 추정매출 ÷ 점포 수, ${DOWN[dw]}요일 보정). 밤에 닫은 가게까지 나눈 값이라 실제보다 낮게 잡혔습니다. 예상 매출이 인건비의 2배를 넘으면 '열 만한 밤'으로 봅니다.</p>` : ""}
+              <p>${f22 ? `오늘 밤 ${hr(f22)}시 ${o.label}에 <b class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</b>이 예상됩니다${keep != null ? `(저녁의 ${Math.round(keep * 100)}%)` : ""}. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐입니다(서울 평균 ${pct(avg, 1)}).</p>
+              ${fc.length ? `<div class="bars">${fc.slice(0, 10).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${hr(f)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
+              <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없습니다</span>`}</div>
+            </details>`}
         </div>
         <p class="fine">시연 화면입니다. 실제로는 상인회 단위로 알림이 갑니다.</p>
       </div></div>`;
@@ -501,11 +523,15 @@ async function main() {
       D.gaps.slice(0, 10).forEach((d, i) => pin([d.lon, d.lat], i + 1, "", () => goTo(d.id)));
       D.moon.sites.forEach((s) => { const d = D.byId.get(s.district); pin([d.lon, d.lat], "☾", "moonpin", () => goTo(d.id)); });
     }
+    if (mode === "late") for (const x of live?.areas || []) {
+      if (!PLACE_LL[x.area] || OWNERS.some((o) => o.area === x.area) || !CONGEST[x.congest]) continue;
+      pin(PLACE_LL[x.area], CONGEST[x.congest], "emo", () => fly({ center: PLACE_LL[x.area], zoom: 13.6, pitch: 50 }));
+    }
     if (mode === "late" || mode === "owner" || mode === "biz") {
       for (const o of OWNERS) {
         const a = opens.byArea[o.area];
         if (mode === "owner" && o.area !== ownerArea && !a?.ok) continue;
-        pin(o.ll, `<b>${o.label}</b><small>${a?.ok ? `${a.latest}까지 열어요` : mode === "owner" && !a ? "오늘 밤 예보" : `${Qn() - (a?.n || 0)}곳 더 모이면 열려요`}</small>`, `tag ${a?.ok ? "lit" : ""}`, () => { if (APP === "citizen") return fly({ center: o.ll, zoom: 14.2, pitch: 58 }); ownerArea = o.area; if (APP) { drawOwner(); flyOwner(); } else location.hash = "#owner"; });
+        pin(o.ll, `<b>${mode === "late" ? `${emo(o.area)} ` : ""}${o.label}</b><small>${a?.ok ? `${a.latest}까지 열어요` : mode === "owner" && !a ? "오늘 밤 예보" : `${Qn() - (a?.n || 0)}곳 더 모이면 열려요`}</small>`, `tag ${a?.ok ? "lit" : ""}`, () => { if (APP === "citizen") return fly({ center: o.ll, zoom: 14.2, pitch: 58 }); ownerArea = o.area; if (APP) { drawOwner(); flyOwner(); } else location.hash = "#owner"; });
       }
     }
   }
@@ -531,7 +557,8 @@ async function main() {
   drawSeongsu(); setInterval(() => { if (!document.hidden) drawSeongsu(); }, 120000);
   setInterval(() => { if (!document.hidden && (mode === "late" || mode === "night")) refreshWish(); }, 5000);
   setInterval(() => { if (!document.hidden && (mode === "late" || mode === "owner" || mode === "biz")) refreshOpens(); }, 4000);
-  refreshWish(); refreshOpens(); loadOwnerData().then(() => { drawLate(); if (mode === "owner") drawOwner(); });
+  setInterval(() => { if (!document.hidden && (mode === "late" || mode === "owner")) loadOwnerData().then(() => { drawLate(); if (mode === "late") drawPins(); }); }, 180000);
+  refreshWish(); refreshOpens(); loadOwnerData().then(() => { drawLate(); if (mode === "owner") drawOwner(); if (mode === "late") drawPins(); });
   drawOwner();
 
   // 글이 넘어가면 장면이 바뀐다

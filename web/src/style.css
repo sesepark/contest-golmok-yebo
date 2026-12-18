@@ -500,3 +500,40 @@ html.app { scroll-padding-top: 0; }
 .noti p.basis { margin-top: 6px; font-size: 11px; line-height: 1.5; color: var(--ink-400); }
 .verdict small { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 600; opacity: 0.8; }
 .noti .verdict:has(small) { border-radius: 14px; }
+
+/* 한눈에: 기호 하나 */
+.call { display: flex; gap: 12px; align-items: center; margin-top: 12px; padding: 14px 16px; border-radius: 16px; background: rgba(12, 36, 94, 0.05); }
+.call.go { background: #eaf8ee; }
+.call .e { font-size: 34px; line-height: 1; }
+.call b { display: block; font-size: 19px; font-weight: 900; letter-spacing: -0.04em; color: var(--ink-900); }
+.call small { display: block; margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--ink-600); }
+.call small em { font-style: normal; color: #b35f00; font-weight: 900; }
+.quorum .qhead span { font-size: 12.5px; } .quorum .qhead b.g { font-size: inherit; color: #b35f00; }
+details.more { margin-top: 14px; border-top: 1px solid rgba(12, 36, 94, 0.08); padding-top: 10px; }
+details.more summary { cursor: pointer; font-size: 13px; font-weight: 800; color: var(--ink-500); list-style: none; }
+details.more summary::after { content: " ▾"; } details.more[open] summary::after { content: " ▴"; }
+.tonight { padding: 18px 18px 12px; border-radius: 22px; }
+.tn-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tn-head b { font-size: 20px; font-weight: 900; letter-spacing: -0.04em; color: var(--ink-900); }
+.tn-head span { font-size: 11.5px; font-weight: 700; color: var(--ink-400); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--ink-500); }
+.tn-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
+.tn-list li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border-radius: 14px; cursor: pointer; }
+.tn-list li:hover { background: rgba(12, 36, 94, 0.04); }
+.tn-list li.svc { background: rgba(12, 36, 94, 0.04); min-height: 54px; }
+.tn-list li.svc.on { background: #fff3df; }
+.tn-list .e { font-size: 20px; width: 26px; text-align: center; flex: none; }
+.tn-list .t { flex: 1; min-width: 0; }
+.tn-list .t b { display: block; font-size: 15px; font-weight: 800; color: var(--ink-900); }
+.tn-list .t small { display: block; font-size: 12px; font-weight: 700; color: var(--ink-500); }
+.tn-list li.svc.on .t small { color: #8a5300; }
+.tn-list .w { font-size: 13px; font-weight: 800; color: var(--ink-500); }
+.coupon { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; padding: 14px 18px; border-radius: 18px; background: linear-gradient(120deg, #ffb444, #ffd27a); color: #3a2400; box-shadow: 0 12px 30px rgba(255, 170, 70, 0.35); }
+.coupon > span { font-size: 30px; }
+.coupon b { display: block; font-size: 18px; font-weight: 900; letter-spacing: -0.04em; }
+.coupon small { display: block; font-size: 12px; font-weight: 700; }
+.perks { margin-top: 18px; padding: 16px 20px; border-radius: 22px; }
+.perks h4 { margin: 0 0 8px; font-size: 16px; font-weight: 900; color: var(--ink-900); }
+.perks p { margin: 4px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-600); }
+.app .wishbox, .wishbox { padding: 16px 20px; }
+.pin.emo { width: 30px; height: 30px; font-size: 18px; background: rgba(255, 255, 255, 0.9); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); cursor: pointer; }
