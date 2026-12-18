@@ -721,3 +721,17 @@ details.crit h6 { margin: 14px 0 6px; font-size: 13px; font-weight: 800; color: 
   .pin.shop:not(.mine) .sp-t small { display: none; }
   .pin.shop em { top: -13px; right: -4px; font-size: 10px; padding: 1px 5px; }
 }
+/* 확대한 뒤 서울 전체 지도로 돌아가기 */
+.mapback { position: absolute; top: 16px; right: 16px; z-index: 6; height: 38px; padding: 0 15px; border: 0; border-radius: 999px; background: rgba(255,255,255,.94); color: #191f28; font: inherit; font-size: 13.5px; font-weight: 800; box-shadow: 0 6px 18px rgba(0,0,0,.22); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.mapback::before { content: ""; width: 7px; height: 7px; border-left: 2.2px solid currentColor; border-bottom: 2.2px solid currentColor; transform: rotate(45deg); margin-left: 2px; }
+.mapback[hidden] { display: none; }
+.mapback:active { transform: scale(.96); }
+/* 여는 시간마다 예상 매출 */
+.o-hours { margin-top: 12px; display: grid; gap: 6px; }
+.o-money .o-hours div { display: grid; grid-template-columns: 62px 1fr 64px; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #4e5968; }
+.o-hours i { display: block; height: 8px; border-radius: 99px; background: #b0b8c1; }
+.o-money.go .o-hours i { background: #34c47c; }
+.o-money .o-hours b { display: block; margin: 0; letter-spacing: 0; font-weight: 800; font-size: 13px; text-align: right; color: #333d4b; }
+.o-why { margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.o-money .o-why span { padding: 5px 9px; border-radius: 99px; background: rgba(255,255,255,.75); font-size: 12px; font-weight: 700; color: #4e5968; }
+.o-money .o-why b { display: inline; margin: 0; letter-spacing: 0; font-weight: 800; font-size: 12px; color: #191f28; }

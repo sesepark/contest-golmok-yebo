@@ -373,11 +373,11 @@ async function main() {
         getPosition: (x) => PLACE_LL[x.area], getRadius: (x) => (mode === "late" ? 450 + 1300 * Math.sqrt((x.pMax || 0) / 120000) : 220 + 700 * Math.sqrt((x.pMax || 0) / 120000)) * (x.area === ownerArea && mode === "owner" ? 0.6 : 1) * (0.94 + 0.06 * pulse),
         getFillColor: (x) => [...x.rgb, mode === "late" ? (day ? 110 : 140) : (day ? 70 : 95)], getLineColor: (x) => [...x.rgb, 230], lineWidthUnits: "pixels", getLineWidth: 1.5,
         radiusUnits: "meters", radiusMinPixels: mode === "late" ? 14 : 9, radiusMaxPixels: 110, updateTriggers: { getRadius: [now, mode], getFillColor: [day, mode] } }),
-      // 골목예보 골목: 실제 길을 따라 선을 긋는다. 열리면 불빛, 모으는 중이면 푸른 선
+      // 골목예보 골목: 실제 길을 따라 선을 긋는다
       new PathLayer({ id: "alley-glow", data: APP ? OWNERS.filter((o) => o.path && opens.byArea[o.area]?.ok) : [], parameters: { ...additive, depthCompare: "always" }, getPath: (o) => o.path, getColor: [255, 180, 80, 90 + 50 * pulse],
         widthUnits: "meters", getWidth: 46, widthMinPixels: 10, capRounded: true, jointRounded: true, updateTriggers: { getColor: now } }),
       new PathLayer({ id: "alley", data: APP ? OWNERS.filter((o) => o.path) : [], parameters: { depthWriteEnabled: false, depthCompare: "always" }, getPath: (o) => o.path,
-        getColor: (o) => (opens.byArea[o.area]?.ok ? [255, 214, 140, 255] : [120, 170, 255, 230]), widthUnits: "meters", getWidth: 12, widthMinPixels: 3, capRounded: true, jointRounded: true,
+        getColor: (o) => { const a = opens.byArea[o.area]; return a?.ok ? [255, 190, 90, 255] : a?.n ? [49, 110, 246, 245] : [140, 205, 255, 220]; }, // 열림 주황 · 모으는 중 파랑 · 아직 하늘색 widthUnits: "meters", getWidth: 12, widthMinPixels: 3, capRounded: true, jointRounded: true,
         pickable: true, onClick: ({ object }) => object && APP === "citizen" && (openAlley = object.area, drawLate(), fly({ center: object.ll, zoom: innerWidth < 960 ? 15.3 : 16, pitch: 35 })), updateTriggers: { getColor: [JSON.stringify(opens.byArea)] } }),
       new ScatterplotLayer({ id: "open", data: mode === "late" || mode === "owner" || mode === "biz" ? openDs : [], parameters: additive, stroked: true, filled: true, getPosition: (o) => o.ll,
         getRadius: (o) => (260 + 120 * Math.sqrt(o.n)) * (1 + 0.35 * pulse), getFillColor: [255, 190, 90, 70], getLineColor: [255, 214, 140, 255 * (1 - 0.5 * pulse)],
@@ -560,20 +560,29 @@ async function main() {
   // 내 가게 주변 장소의 사람: 지난주 같은 요일 같은 시각과 비교한다(요일마다 흐름이 달라서).
   // 실시간 도시데이터는 과거 기록을 공개하지 않아, 서버가 5분마다 쌓은 기록에서 찾는다. 7일 치가 쌓이기 전에는 비교하지 않는다
   const NEAR = ["성수카페거리", "뚝섬역", "서울숲공원", "건대입구역", "왕십리역"];
-  let trend = {}, recSince = null;
+  let trend = {};
+  let LW = null;
+  const ymdKST = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, "");
+  // 지난주 같은 요일: 7일 전 자료가 아직 공개 전이면(4일 늦게 공개) 가장 가까운 같은 요일
+  const lwDay = () => { if (!LW) return null; for (let k = 7; k <= 35; k += 7) { const d = ymdKST(Date.now() - k * 86400e3); if (LW.days[d]) return d; } return null; };
   async function loadTrend() {
     const pt = (r) => Date.parse(r.pTime.replace(" ", "T") + ":00+09:00");
+    if (!LW) try { LW = await getJSON(`${import.meta.env.BASE_URL}data/lastwk.json`); } catch {}
+    const day = lwDay(), H = Math.floor(nowH()) % 24, mid = (a, b) => (a + b) / 2;
     await Promise.all(NEAR.map(async (area) => { try {
-      const j = await getJSON(`${api()}/api/lastweek?area=${encodeURIComponent(area)}`, 6000), x = liveOf(area);
-      if (j.since) recSince = j.since;
-      trend[area] = { ...trend[area], d: j.row && x?.pMax ? (x.pMin + x.pMax) / (j.row.pMin + j.row.pMax) - 1 : null };
+      const x = liveOf(area), lw = day && LW.days[day][LW.dong[area]];
+      // 오늘 저녁(17~20시) 최고치: 서버 기록이 있으면 그것, 아직 저녁 전이면 서울시 예보
+      let eve = 0, eveMax = 0;
+      try { const rows = (await getJSON(`${api()}/api/history?area=${encodeURIComponent(area)}`, 6000)).rows.filter((r) => r.pMax != null && r.pTime);
+        const tl = Math.max(...rows.map(pt)); eve = Math.max(0, ...rows.filter((r) => pt(r) > tl - 12 * 3600e3 && +r.pTime.slice(11, 13) >= 17 && +r.pTime.slice(11, 13) <= 20).map((r) => mid(r.pMin, r.pMax)));
+        eveMax = Math.max(0, ...rows.filter((r) => pt(r) > tl - 12 * 3600e3 && +r.pTime.slice(11, 13) >= 17 && +r.pTime.slice(11, 13) <= 20).map((r) => r.pMax)); } catch {}
+      const fe = (x?.fcst || []).filter((f) => { const h2 = +String(f.t).slice(11, 13); return h2 >= 17 && h2 <= 20; }).map((f) => mid(f.min, f.max));
+      const eveP = Math.max(eve, ...fe, 0), hNow = x?.pTime ? +x.pTime.slice(11, 13) : H;
+      if (hNow >= 17 && hNow <= 20 && x?.pMax) eve = Math.max(eve, mid(x.pMin, x.pMax));
+      const lwEve = lw ? Math.max(...lw.slice(17, 21)) : 0, E = Math.max(eve, eveP);
+      const d = lw && E && lwEve && x?.pMax ? (mid(x.pMin, x.pMax) / E) / (lw[hNow] / lwEve) - 1 : null;
+      trend[area] = { ...trend[area], d: d == null ? null : Math.max(-0.6, Math.min(0.6, d)), eve: eveMax || trend[area]?.eve, lwDate: day, lwH: lw ? lw[hNow] : null, lw };
     } catch {} }));
-    // 오늘 저녁(17~20시) 최고치: 밤 예보를 저녁과 견줄 때 쓴다
-    try {
-      const rows = (await getJSON(`${api()}/api/history?area=${encodeURIComponent(ownerArea)}`, 6000)).rows.filter((r) => r.pMax != null && r.pTime);
-      const tl = Math.max(...rows.map(pt));
-      trend[ownerArea] = { ...trend[ownerArea], eve: Math.max(0, ...rows.filter((r) => pt(r) > tl - 12 * 3600e3 && +r.pTime.slice(11, 13) >= 17 && +r.pTime.slice(11, 13) <= 20).map((r) => r.pMax)) };
-    } catch {}
   }
   // 사장님이 바꾸는 '열 만해요' 기준(이 휴대폰에 저장). wage 0이면 올해 최저임금
   let crit = (() => { try { return { wage: 0, mult: 2, keep: 0.5, ...JSON.parse(localStorage.getItem("gy-crit") || "{}") }; } catch { return { wage: 0, mult: 2, keep: 0.5 }; } })(), critOpen = false;
@@ -602,8 +611,21 @@ async function main() {
     const key = myKeys[o.area], done = !!key, a = opens.byArea[o.area], n = a?.n || 0, g = opens.go?.[o.area] || 0, ok = !!a?.ok;
     const quorum = `<div class="quorum"><div class="qhead"><span>이웃 가게 <b>${n}곳</b>이 함께해요</span><b>${n}/${Qn()}</b></div>${qbar(n)}</div>`;
     const shop = ownerShopOf(o.area), me = SHOPS[o.area].find((x) => x[0] === shop), mineR = resv.filter((r) => r.shop === shop), people = mineR.reduce((s2, r) => s2 + r.people, 0);
+    // 몇 시까지 여느냐에 따라 시간마다 매출을 더한다(단순 모델).
+    //  - 시간별 모양: 서울시 인구 예보에서 그 시각 사람 ÷ 밤 22시 사람(예보가 없으면 시간마다 15%씩 줄어듦)
+    //  - 함께 여는 가게: 골목에 함께 여는 가게가 한 곳 늘 때마다 골목으로 오는 사람이 4% 는다고 가정(5곳이면 +20%)
+    //  - 주변 사람: 주변 장소가 지난주 같은 요일보다 늘거나 준 만큼의 절반을 반영(±10%까지)
+    const closeH = +(me?.[2] || "21:00").slice(0, 2) || 24, untilH = (+until.slice(0, 2) || 24) + (until < "06" ? 24 : 0);
+    const nH = Math.max(1, untilH - closeH), fAt = (H) => fc.find((f) => hr(f) === H % 24)?.max || null, ref = fAt(22) || f22?.max || null;
+    const withN = Math.min(Qn(), (opens.byArea[o.area]?.n || 0) + (myKeys[o.area] ? 0 : 1)), togetherM = 1 + 0.04 * withN;
+    const nearDs = NEAR.filter((x) => x !== o.area).map((x) => trend[x]?.d).filter((x) => x != null), nearD = nearDs.length ? nearDs.reduce((p2, c) => p2 + c, 0) / nearDs.length : null;
+    const nearM = nearD == null ? 1 : clamp(1 + nearD / 2, 0.9, 1.1);
+    const hours = hourW == null ? [] : Array.from({ length: nH }, (_, k) => { const H = closeH + k, fa = fAt(H); const shape = fa && ref ? clamp(fa / ref, 0.4, 1.4) : Math.pow(0.85, Math.max(0, H - 22)); return { H, w: Math.round(hourW * shape * togetherM * nearM) }; });
+    const totalW = hours.reduce((p2, c) => p2 + c.w, 0), costW = wage * nH;
+    const worthT = hourW != null ? totalW >= costW * crit.mult && (keep == null || keep >= crit.keep) : worth;
+    const hLab = (H) => `${H % 24 === 0 ? "밤 12" : H % 24 < 6 ? `새벽 ${H % 24}` : `${H}`}시`;
     const today = `<div class="o-today">
-        <div class="ot"><span>지금 ${o.label}</span><b>${rec.pMax ? ppl(rec.pMin, rec.pMax) : "—"}</b><em class="${tone(tr.d)}">${tr.d != null ? `지난주 ${DOWN[dw]}요일 이 시간보다 ${sg(tr.d)}` : `지난주 ${DOWN[dw]}요일 비교는 ${wkFrom()}부터`}</em></div>
+        <div class="ot"><span>지금 ${o.label}</span><b>${rec.pMax ? ppl(rec.pMin, rec.pMax) : "—"}</b><em class="${tone(tr.d)}">${tr.d != null ? `지난주 ${DOWN[dw]}요일 이 시간보다 ${sg(tr.d)}` : "서울시 실시간 · 5분마다"}</em></div>
         <div class="ot"><span>오늘 밤 ${f22 ? `${hr(f22) % 24 || 12}시` : ""} 예상</span><b>${f22 ? ppl(f22.min, f22.max) : "—"}</b>${vsUsual != null ? `<em class="${tone(vsUsual)}">평소 밤보다 ${sg(vsUsual)}</em>` : ""}</div>
         ${fDow ? `<div class="ot"><span>평소 ${DOWN[dw]}요일</span><b>사람 ${sg(fDow - 1)} · 매출 ${sg(f - 1)}</b><em>요일 평균과 비교</em></div>` : ""}
       </div>`;
@@ -618,7 +640,11 @@ async function main() {
             ${resvBox}
             ${ok || TOSS || APP ? "" : `<button class="btn ghost" type="button" id="ownerFill">이웃 가게 약속 채워 보기</button>`}
             ${APP ? "" : `<a class="cta" href="#late">시민 화면에서 보기</a>`}<button class="cta2" type="button" id="ownerCancel">약속 취소</button>`
-          : `<div class="o-money ${worth ? "go" : ""}"><small>오늘 밤 한 시간 더 열면</small><b>${m ? `+${man(hourW)}` : "—"}</b><span><i class="pill ${worth ? "go" : ""}">${worth ? "열 만해요" : "쉬어도 돼요"}</i>아르바이트 1시간 ${man(wage)}</span></div>
+          : `<div class="o-money ${worthT ? "go" : ""}"><small>오늘 ${hm(until)}까지 ${nH}시간 더 열면</small><b>${m ? `+${man(totalW)}` : "—"}</b><span><i class="pill ${worthT ? "go" : ""}">${worthT ? "열 만해요" : "쉬어도 돼요"}</i>아르바이트 ${nH}시간 ${man(costW)}</span>
+              ${hours.length ? `<div class="o-hours">${hours.map((x) => `<div><span>${hLab(x.H)}</span><i style="width:${Math.round((x.w / Math.max(...hours.map((y) => y.w))) * 100)}%"></i><b>${man(x.w)}</b></div>`).join("")}</div>
+              <p class="o-why"><span>이웃 ${withN}곳 함께 여는 효과 <b>+${Math.round((togetherM - 1) * 100)}%</b></span>${nearD != null ? `<span>주변 사람 지난주보다 <b>${sg(nearD)}</b></span>` : ""}</p>` : ""}</div>
+            <h5 class="o-q">몇 시까지 열까요?</h5>
+            <div class="untl">${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${hm(u)}</button>`).join("")}</div>
             <details class="crit" ${critOpen ? "open" : ""}><summary>내 기준 · 시급 ${wage.toLocaleString()}원의 ${crit.mult}배 넘으면 열기</summary>
               <h6>아르바이트 시급</h6><div class="step"><button type="button" data-w="-500">−</button><b>${wage.toLocaleString()}원</b><button type="button" data-w="500">+</button></div>
               <h6>예상 매출이 시급의 몇 배를 넘으면 열까요?</h6><div class="chips">${[1.5, 2, 3].map((x) => `<button type="button" data-mult="${x}" class="${crit.mult === x ? "on" : ""}">${x}배</button>`).join("")}</div>
@@ -627,14 +653,12 @@ async function main() {
             </details>
             ${resvBox}
             ${quorum}
-            <h5 class="o-q">몇 시까지 열까요?</h5>
-            <div class="untl">${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${hm(u)}</button>`).join("")}</div>
             <button class="cta" type="button" id="ownerOpen">${hm(until)}까지 함께 열기</button>
             <p class="pledge-note">${Qn()}곳이 모여야 시작돼요. 시작되면 예약 손님에게 ${COUPON}% 할인이 적용돼요.</p>
             <details class="more"><summary>계산 근거 보기</summary>
               ${m ? `<div class="money"><div><span>평소 ${DOWN[dw]}요일 하루 매출</span><b>${man(dayW)}</b></div><div class="hl"><span>평소 밤 9시~자정 한 시간</span><b>${man(baseW)}</b></div><div><span>오늘 밤 사람 반영</span><b>${man(hourW)}</b></div></div>
-              <p class="basis">${o.label} ${m.name} 가게 ${m.stores}곳의 ${OM.quarter} 평균이에요(서울시 상권분석 추정매출 ÷ 점포 수, ${DOWN[dw]}요일 보정). 밤에 닫은 가게까지 나눈 값이라 실제보다 낮게 잡혔어요. 오늘 밤 사람이 평소보다 많거나 적은 만큼 더하고 빼요(±25%까지).</p>` : ""}
-              <p>${f22 ? `오늘 밤 ${hr(f22)}시 ${o.label}에 <b class="c-people">${ppl(f22.min, f22.max)}</b>이 예상돼요(서울시 예보${keep != null ? `, 저녁의 ${Math.round(keep * 100)}%` : ""}). 평소에는 이 시각에 저녁의 ${usualKeep ? Math.round(usualKeep * 100) : "–"}%가 남아요(길단위인구). ` : ""}${fDow ? `${DOWN[dw]}요일 사람은 요일 평균의 ${Math.round(fDow * 100)}%예요(${OM.areas[o.area].flowQuarter}). ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐이에요(서울 평균 ${pct(avg, 1)}).</p>
+              <p class="basis">${o.label} ${m.name} 가게 ${m.stores}곳의 ${OM.quarter} 평균이에요(서울시 상권분석 추정매출 ÷ 점포 수, ${DOWN[dw]}요일 보정). 밤에 닫은 가게까지 나눈 값이라 실제보다 낮게 잡혔어요. 오늘 밤 사람이 평소보다 많거나 적은 만큼 더하고 빼요(±25%까지). 여는 시간마다 서울시 인구 예보의 그 시각 사람 수 비율을 곱하고, 함께 여는 가게 한 곳마다 +4%(골목으로 오는 사람이 는다고 가정), 주변 장소가 지난주보다 늘거나 준 만큼의 절반(±10%까지)을 반영한 단순 추정이에요.</p>` : ""}
+              <p>${f22 ? `오늘 밤 ${hr(f22)}시 ${o.label}에 <b class="c-people">${ppl(f22.min, f22.max)}</b>이 예상돼요(서울시 예보${keep != null ? `, 저녁의 ${Math.round(keep * 100)}%` : ""}). 평소에는 이 시각에 저녁의 ${usualKeep ? Math.round(usualKeep * 100) : "–"}%가 남아요(길단위인구). ` : ""}${tr.d != null ? `지난주 ${DOWN[dw]}요일(${+tr.lwDate.slice(4, 6)}/${+tr.lwDate.slice(6)})과 비교는 서울 생활인구(행정동, 4일 늦게 공개)로 해요. 두 자료는 재는 범위가 달라서, 오늘과 지난주를 각자 저녁(17~20시) 최고치에 맞춘 뒤 이 시간 사람 수를 견줘요. ` : ""}${fDow ? `${DOWN[dw]}요일 사람은 요일 평균의 ${Math.round(fDow * 100)}%예요(${OM.areas[o.area].flowQuarter}). ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐이에요(서울 평균 ${pct(avg, 1)}).</p>
               ${fc.length ? `<div class="bars">${fc.slice(0, 10).map((x) => `<i class="${f22 && x.t === f22.t ? "now" : ""}" data-h="${hr(x)}시" style="height:${Math.max(8, (x.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
               <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없어요</span>`}</div>
             </details>`}
@@ -688,8 +712,10 @@ async function main() {
   // 장면
   const pins = [];
   let shopZoom = false;
+  const backBtn = () => { const b = $("mapBack"); if (b) b.hidden = !(APP && mode === "late" && map.getZoom() > overviewZoom() + 1.1); };
+  map.on("moveend", backBtn);
+  $("mapBack").onclick = () => { select(null); sheet?.remove(); sheet = null; hands = true; fly({ center: [126.99, 37.552], zoom: overviewZoom() + 0.15, pitch: 35, bearing: 0 }); };
   map.on("zoom", () => { const z = map.getZoom() >= SHOP_Z; if (z !== shopZoom) { shopZoom = z; if (mode === "late" || mode === "owner") drawPins(); } });
-  const wkFrom = () => { const s0 = recSince || "20261218", d = new Date(Date.UTC(+s0.slice(0, 4), +s0.slice(4, 6) - 1, +s0.slice(6, 8) + 7)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
   const sgn = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))}%`;
   let pinSig = "";
   function drawPins() {
@@ -697,7 +723,7 @@ async function main() {
     if (sig === pinSig && pins.length) return; pinSig = sig;
     const lg = $("mapLegend"), lgOn = APP && ((mode === "late" && !shopZoom) || (mode === "owner" && !shopZoom));
     lg.classList.toggle("on", !!lgOn);
-    if (lgOn) lg.innerHTML = mode === "late" ? `${dot("여유")}여유 ${dot("보통")}보통 ${dot("약간 붐빔")}약간 붐빔 ${dot("붐빔")}붐빔` : (Object.values(trend).some((t) => t.d != null) ? `<i class="cdot" style="background:#3182f6"></i>사람 늘어남 <i class="cdot c4"></i>줄어듦 · 지난주 같은 요일 대비` : `주변 장소의 지금 사람 · 지난주 비교는 ${wkFrom()}부터`);
+    if (lgOn) lg.innerHTML = mode === "late" ? `${dot("여유")}여유 ${dot("보통")}보통 ${dot("약간 붐빔")}약간 붐빔 ${dot("붐빔")}붐빔` : (Object.values(trend).some((t) => t.d != null) ? `<i class="cdot" style="background:#3182f6"></i>사람 늘어남 <i class="cdot c4"></i>줄어듦 · 지난주 같은 요일 대비` : "주변 장소의 지금 사람");
     pins.splice(0).forEach((p) => p.remove());
     const pin = (ll, html, cls, onclick, anchor = "center") => { const el = document.createElement("div"); el.className = `pin ${cls}`; el.innerHTML = html; if (onclick) el.onclick = (e) => { e.stopPropagation(); onclick(); }; pins.push(new maplibregl.Marker({ element: el, anchor }).setLngLat(ll).addTo(map)); };
     if (mode === "pick") {
