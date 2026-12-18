@@ -3,6 +3,7 @@ import "./style.css";
 import maplibregl from "maplibre-gl";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { seongsuHTML, nightWindow } from "./seongsu.js";
 
 // 집계 구간: 00~06, 06~11, 11~14, 14~17, 17~21, 21~24
 const HOURS = [6, 5, 3, 3, 4, 3];
@@ -114,6 +115,8 @@ async function main() {
     minZoom: 9.5, maxZoom: 16, maxPitch: 70, attributionControl: false,
     maxBounds: [[126.55, 37.3], [127.45, 37.82]],
   });
+  const phone = innerWidth < 760;
+  if (phone) map.setPadding({ top: 150, bottom: 250, left: 0, right: 0 });
   map.on("style.load", () => {
     for (const l of map.getStyle().layers) {
       if (l.type === "background") map.setPaintProperty(l.id, "background-color", "#05070c");
@@ -141,14 +144,14 @@ async function main() {
           getPosition: (d) => [d.lon, d.lat],
           getRadius: (d) => 140 + 1100 * Math.sqrt(d.srMax / D.maxSr),
           getFillColor: (d) => [255, 160, 60, 70 * Math.pow(rateAt(d.sr, h) / d.srMax, 1.5)],
-          radiusUnits: "meters", updateTriggers: { getFillColor: h },
+          radiusUnits: "meters", radiusMaxPixels: 46, updateTriggers: { getFillColor: h },
         }),
         new ScatterplotLayer({
           id: "people", data: D.districts, parameters: additive,
           getPosition: (d) => [d.lon, d.lat],
           getRadius: (d) => 90 + 900 * Math.sqrt(rateAt(d.fr, h) / D.maxFr),
           getFillColor: (d) => [70, 150, 255, (14 + 62 * nightBlue) * (rateAt(d.fr, h) / d.frMax)],
-          radiusUnits: "meters", updateTriggers: { getRadius: h, getFillColor: h },
+          radiusUnits: "meters", radiusMaxPixels: 40, updateTriggers: { getRadius: h, getFillColor: h },
         }),
         new GeoJsonLayer({
           id: "sales", data: feats, extruded: true, pickable: true, material: { ambient: 0.5, diffuse: 0.55, shininess: 4, specularColor: [60, 40, 20] },
@@ -167,7 +170,7 @@ async function main() {
           getPosition: (d) => [d.lon, d.lat],
           getRadius: (d) => (240 + 520 * Math.sqrt(d.sleepFood / D.gaps[0].sleepFood)) * (0.75 + 0.5 * pulse),
           getFillColor: [255, 60, 80, 34 * nightK], getLineColor: [255, 77, 94, 255 * nightK * (1 - 0.6 * pulse)],
-          lineWidthUnits: "pixels", getLineWidth: 2, radiusUnits: "meters", pickable: true,
+          lineWidthUnits: "pixels", getLineWidth: 2, radiusUnits: "meters", radiusMaxPixels: 54, pickable: true,
           updateTriggers: { getRadius: now, getFillColor: nightK, getLineColor: now },
           onClick: ({ object }) => object && select(object.id),
         }),
@@ -228,7 +231,15 @@ async function main() {
     for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.mode === mode);
     pins.splice(0).forEach((m) => m.remove());
     const panel = $("panel");
-    if (mode !== "pick") { panel.hidden = true; playing = true; $("play").textContent = "❚❚"; return; }
+    document.body.classList.toggle("side", mode !== "night");
+    if (mode === "night") { panel.hidden = true; playing = true; $("play").textContent = "❚❚"; return; }
+    if (mode === "seongsu") {
+      h = 22.5; playing = false; $("play").textContent = "▶"; select(null);
+      panel.innerHTML = `<h2>${nightWindow().title}</h2><p class="lead">기록을 불러오는 중…</p>`; panel.hidden = false;
+      map.flyTo({ center: [127.056, 37.5435], zoom: innerWidth < 760 ? 13.2 : 14.2, pitch: 58, bearing: 18, duration: 1800 });
+      seongsuHTML().then((html) => { if (document.body.classList.contains("side") && !document.body.classList.contains("pick")) panel.innerHTML = html; });
+      return;
+    }
     h = 22.5; playing = false; $("play").textContent = "▶";
     panel.innerHTML = panelHTML(); panel.hidden = false;
     const go = (id) => {
@@ -247,6 +258,7 @@ async function main() {
     map.flyTo({ center: [127.0, 37.55], zoom: innerWidth < 760 ? 9.8 : 10.9, pitch: 45, bearing: 0, duration: 1400 });
   }
   for (const b of $("tabs").children) b.onclick = () => setMode(b.dataset.mode);
+  $("tabSeongsu").textContent = nightWindow().title;
 
   $("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "❚❚" : "▶"; };
   $("scrub").oninput = (e) => { h = +e.target.value; playing = false; $("play").textContent = "▶"; };
@@ -254,7 +266,7 @@ async function main() {
     requestAnimationFrame(frame);
     map.easeTo({ bearing: 8, zoom: map.getZoom() + 0.25, duration: 24000, easing: (t) => t });
   });
-  if (new URLSearchParams(location.search).get("m") === "pick") map.once("load", () => setMode("pick"));
+  { const m = new URLSearchParams(location.search).get("m"); if (m === "pick" || m === "seongsu") map.once("load", () => setMode(m)); }
   window.__gy = { map, D, set: (v) => { h = v; playing = false; }, select, setMode };
 }
 main();

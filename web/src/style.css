@@ -87,7 +87,8 @@ html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); 
 
 @media (max-width: 760px) {
   .tagline { display: none; }
-  .clock { top: max(48px, calc(env(safe-area-inset-top) + 40px)); }
+  .clock { top: calc(max(12px, env(safe-area-inset-top)) + 92px); }
+  .clock .time { font-size: 46px; }
   .meters { left: 12px; right: 12px; width: auto; bottom: 122px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 10px 12px; }
   .meter + .meter { margin-top: 0; }
   .meters .hint { display: none; }
@@ -115,14 +116,32 @@ html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); 
 .panel li .v { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 700; }
 .panel li .v small { display: block; font-weight: 400; }
 .panel .foot { margin: 14px 0 0; font-size: 11px; line-height: 1.5; color: #667086; }
-body.pick .meters, body.pick .caption { display: none; }
+body.side .meters, body.side .caption { display: none; }
 
 .pin { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #fff; background: var(--gap); box-shadow: 0 0 0 4px rgba(255, 77, 94, 0.25), 0 0 18px rgba(255, 77, 94, 0.8); cursor: pointer; }
 .pin.moon { background: #f6e7a8; color: #3a3210; box-shadow: 0 0 0 4px rgba(246, 231, 168, 0.2), 0 0 18px rgba(246, 231, 168, 0.7); }
 
 @media (max-width: 760px) {
-  .tabs { right: 12px; }
-  .tabs button { padding: 7px 10px; font-size: 12px; }
+  .brand { left: 14px; top: max(12px, env(safe-area-inset-top)); }
+  .logo { font-size: 17px; }
+  .tabs { left: 12px; right: 12px; top: calc(max(12px, env(safe-area-inset-top)) + 34px); justify-content: space-between; }
+  .tabs button { flex: 1; padding: 8px 4px; font-size: 12.5px; white-space: nowrap; }
   .panel { left: 12px; right: 12px; width: auto; top: auto; bottom: 122px; max-height: 44vh; }
-  body.pick .clock { display: none; }
+  body.side .clock { display: none; }
 }
+
+.place { margin-top: 16px; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); }
+.place .ptitle { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+.place .ptitle i { width: 9px; height: 9px; border-radius: 50%; }
+.place .ptitle small { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--dim); }
+.place .pnums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.place .pnums span { display: block; font-size: 11px; color: var(--dim); }
+.place .pnums b { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.place .pnums b em { font-style: normal; font-size: 15px; margin-left: 1px; }
+.place .pnums b.p { color: var(--people); } .place .pnums b.s { color: var(--sales); }
+.place .pnums small { display: block; font-size: 11px; color: #a9b1c3; }
+.place svg { display: block; width: 100%; margin-top: 8px; }
+.walks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.walks div { padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); }
+.walks b { display: block; font-size: 30px; color: var(--sales); font-variant-numeric: tabular-nums; }
+.walks span { display: block; font-size: 12px; } .walks small { color: var(--dim); font-size: 11px; }
