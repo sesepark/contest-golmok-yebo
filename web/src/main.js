@@ -229,8 +229,8 @@ function buildStory(D) {
   const ss = D.byId.get(OWNER.id), kd = D.byId.get("3120053");
   const rankedL = D.districts.filter((d) => d.ranked), rankedN = S.ranked || rankedL.length, gapN = rankedL.filter((d) => d.sleep > 0).length;
   if ($("stats")) $("stats").innerHTML = `
-    <div class="stat reveal"><span>성수 카페거리(연무장길 일대) · 하루 매출 중 비중</span><b>${pct(ss.sShare[EVE], 1)}<i>→</i><em class="c-gap" data-to="${ss.sShare[NIGHT] * 100}" data-dec="1" data-suf="%">0%</em></b><small>저녁 5~9시(4시간)와 밤 9~12시(3시간)의 매출 비중이에요. 바로 옆 역 건대입구는 밤에도 ${pct(kd.sShare[NIGHT], 1)}예요.</small></div>
-    <div class="stat reveal" style="--d:60ms"><span>사람에 비해 밤 매출이 낮은 상권이 서울 중간 수준이 되면</span><b>연 <em data-to="${Math.round(S.sleepTotal / 1e8)}" data-suf="억 원">0억 원</em></b><small>매출·인구 자료가 충분한 ${rankedN.toLocaleString()}곳 가운데 중간보다 낮은 ${gapN}곳의 밤 매출을 서울 중간 수준으로 올려 계산했어요(추정).</small></div>`;
+    <div class="stat reveal"><span>성수 카페거리(연무장길 일대) · 하루 매출 중 비중</span><b>${pct(ss.sShare[EVE], 1)}<i>→</i><em class="c-gap" data-to="${ss.sShare[NIGHT] * 100}" data-dec="1" data-suf="%">0%</em></b><small>저녁 5~9시와 밤 9~12시의 매출 비중이에요.</small></div>
+    <div class="stat reveal" style="--d:60ms"><span>사람에 비해 밤 매출이 낮은 상권이 서울 중간 수준이 되면</span><b>연 <em data-to="${Math.round(S.sleepTotal / 1e8)}" data-suf="억 원">0억 원</em></b><small>사람에 비해 밤 매출이 낮은 ${gapN}곳의 밤 매출을 서울 중간 수준으로 올려 계산했어요(추정).</small></div>`;
   for (const em of document.querySelectorAll("#stats em")) em.style.fontStyle = "normal";
 }
 
