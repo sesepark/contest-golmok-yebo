@@ -463,3 +463,4 @@ html.app { scroll-padding-top: 0; }
 .app .phone .screen { min-height: 0; padding: 0; background: none; }
 .app .card { position: fixed; left: max(10px, calc(50% - 250px)); right: max(10px, calc(50% - 250px)); top: auto; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; max-height: 62dvh; z-index: 40; box-shadow: 0 -8px 44px rgba(22, 37, 75, 0.22); }
 .app .card.glass { background: rgba(255, 255, 255, 0.97); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.app .intro { display: none; }
