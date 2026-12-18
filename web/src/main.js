@@ -1160,3 +1160,27 @@ async function main() {
   window.__gy = { map, D, set: (v) => { h = v; setPlaying(false); }, select, setMode, watch, stOf, get h() { return h; } };
 }
 main();
+
+// 소개: 손으로 내리다가 장 제목(01, 02 …)이 화면 위에 닿으면 한 번 멈춘다. 메뉴를 눌러 이동할 때는 멈추지 않는다
+if (!APP) {
+  const heads = [...document.querySelectorAll(".chapter:not(.appch) .eyebrow")].filter((e) => e.querySelector(".num"));
+  const root = document.documentElement;
+  let lastY = scrollY, lastInput = 0, holding = false;
+  const mark = () => { lastInput = performance.now(); };
+  ["wheel", "touchstart", "touchmove", "touchend", "keydown"].forEach((t) => addEventListener(t, mark, { passive: true }));
+  addEventListener("scroll", () => {
+    const y = scrollY;
+    if (!holding && y > lastY + 1 && performance.now() - lastInput < 1500) {
+      const o = (parseFloat(getComputedStyle(root).scrollPaddingTop) || 0) + 14;
+      for (const h of heads) {
+        const t = Math.round(h.getBoundingClientRect().top + y - o);
+        if (lastY < t - 2 && y >= t - 2) {
+          holding = true; root.style.overflow = "hidden"; scrollTo({ top: t, behavior: "instant" });
+          setTimeout(() => { root.style.overflow = ""; holding = false; lastY = scrollY; }, 700);
+          lastY = t; return;
+        }
+      }
+    }
+    if (!holding) lastY = y;
+  }, { passive: true });
+}
