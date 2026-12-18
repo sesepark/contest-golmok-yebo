@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
     <script src="./config.js"></script>
-    <script>if (/[?&]app=(owner|citizen)/.test(location.search)) document.documentElement.classList.add("app");</script>
+    <script>if ("%VITE_TOSS%" === "1") document.documentElement.classList.add("app", "toss"); else if (/[?&]app=(owner|citizen)/.test(location.search)) document.documentElement.classList.add("app");</script>
   </head>
   <body>
     <div class="intro" id="intro" hidden>

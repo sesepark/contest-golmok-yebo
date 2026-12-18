@@ -539,3 +539,4 @@ details.more summary::after { content: " ▾"; } details.more[open] summary::aft
 .pin.emo { width: 30px; height: 30px; font-size: 18px; background: rgba(255, 255, 255, 0.9); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); cursor: pointer; }
 .mockpill { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: #ffb444; color: #3a2400; font-size: 11px; font-weight: 900; letter-spacing: -0.02em; }
 .coupon.lucky { background: linear-gradient(120deg, #7c5cff, #b39bff); color: #fff; box-shadow: 0 12px 30px rgba(124, 92, 255, 0.35); }
+.toss .appabout { display: none; }

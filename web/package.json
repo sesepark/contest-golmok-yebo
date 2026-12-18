@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "rm -rf ../docs/assets ../docs/data ../docs/index.html ../docs/survey.html && vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview --host",
+    "build:toss": "vite build --mode toss"
   },
   "dependencies": {
     "@deck.gl/core": "^9.0.0",

@@ -4,7 +4,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function shouldIntro() {
   const q = new URLSearchParams(location.search);
-  if (q.get("app")) return false;
+  if (q.get("app") || import.meta.env.VITE_TOSS === "1") return false;
   if (q.get("intro") === "1") return true;
   if (q.get("intro") === "0" || calm) return false;
   try { return !sessionStorage.getItem("gy-intro"); } catch { return true; }
