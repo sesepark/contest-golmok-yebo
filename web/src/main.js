@@ -2,7 +2,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
 import maplibregl from "maplibre-gl";
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import { GeoJsonLayer, ScatterplotLayer, PathLayer } from "@deck.gl/layers";
+import { ScatterplotLayer, PathLayer } from "@deck.gl/layers";
 import { seongsuHTML, nightWindow, api, getJSON } from "./seongsu.js";
 import { initGlass } from "./glass.js";
 import { runIntro } from "./intro.js";
@@ -113,8 +113,8 @@ const hexRGB = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const mix = (a, b, t) => { const p = hexRGB(a), q = hexRGB(b); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * t)).join(",")})`; };
 
 async function load() {
-  const [districts, geo, summary, moon, trend, alleys] = await Promise.all(
-    ["districts.json", "districts.geojson", "summary.json", "moonlight.json", "trend.json", "alleys.json"].map((f) => fetch(`${import.meta.env.BASE_URL}data/${f}`).then((r) => r.json()).catch(() => null))
+  const [districts, summary, moon, trend, alleys] = await Promise.all(
+    ["districts.json", "summary.json", "moonlight.json", "trend.json", "alleys.json"].map((f) => fetch(`${import.meta.env.BASE_URL}data/${f}`).then((r) => r.json()).catch(() => null))
   );
   for (const o of OWNERS) { const a = alleys?.[o.area]; if (a) { o.path = a.path; o.street = a.name; o.ll = along(a.path, 0.5).p; } }
   const byId = new Map();
@@ -130,7 +130,7 @@ async function load() {
   const gaps = districts.filter((d) => d.ranked && d.foodShare >= 0.3 && d.sleepFood > 0 && d.type !== "관광특구").sort((a, b) => b.sleepFood - a.sleepFood).slice(0, 80);
   gaps.forEach((d, i) => { d.gapRank = i + 1; });
   const dens = districts.map((d) => d.dens).sort((a, b) => a - b);
-  return { districts, geo, summary, moon, trend, byId, gaps, maxSr: Math.max(...districts.map((d) => d.srMax)), maxFr: Math.max(...districts.map((d) => d.frMax)), maxDens: dens[Math.floor(dens.length * 0.995)] };
+  return { districts, summary, moon, trend, byId, gaps, maxSr: Math.max(...districts.map((d) => d.srMax)), maxFr: Math.max(...districts.map((d) => d.frMax)), maxDens: dens[Math.floor(dens.length * 0.995)] };
 }
 
 function captionFor(h, S) {
@@ -173,7 +173,7 @@ function cardHTML(d, S, wishCount) {
     </svg>
     <div class="legend"><span><i style="background:#f2910a"></i>시간당 매출</span><span><i style="background:#2855f3"></i>시간당 유동인구</span></div>
     <p class="note">${note}</p>
-    <button class="btn" data-wish="${d.id}">여기 열어줘${wishCount ? ` · ${wishCount}표` : ""}</button>`;
+    <button class="btn" data-wish="${d.id}">여기도 열어 주세요${wishCount ? ` · ${wishCount}표` : ""}</button>`;
 }
 
 function countUp(el) {
@@ -260,7 +260,8 @@ function buildStory(D) {
       <tr><td>한 골목 그림</td><td>Google Gemini(Nano Banana) 생성</td><td>설명용 예시 장면. 저녁 8시·밤 11시 두 장을 만들어 가게 불빛만 레이어로 분리</td></tr>
       <tr><td>1기 시범 성과</td><td>서울시 발표(2026-12-15)</td><td>운영 직전 같은 요일 대비 매출: 건대 +32%, 사당 +20%, 신사 +5%</td></tr>
       <tr><td>사장님이 일찍 닫는 이유</td><td>농식품부 2025 외식업체 경영실태조사, 한국경제(2026-07), 한경협 자영업자 조사(2025), 근로기준법 제56조</td><td>12시간 미만 영업 53.5%→68.6%. 숙박·음식점업 64.2%가 최저임금 부담. 5인 이상 사업장은 22시 이후 임금 50% 가산</td></tr>
-      <tr><td>같이 열기(정족수)</td><td>Tabarrok(1998) 조건부 성사 계약, 런던 Night Time Enterprise Zone 평가(2024)</td><td>일정 수가 모여야 성사되는 약속은 혼자 먼저 나서는 위험을 없앱니다. 런던은 거리 단위로 야간 영업을 지원해 시범 지역 유동인구가 22% 늘었습니다</td></tr>
+      <tr><td>같이 열기(정족수)</td><td>Tabarrok(1998) 조건부 성사 계약, 런던 Night Time Enterprise Zone 평가(2024)</td><td>일정 수가 모여야 성사되는 약속은 혼자 먼저 나서는 위험을 없앱니다. 런던은 번화가 단위로 야간 영업을 지원해 가게 65곳이 함께 영업시간을 늘렸고, 저녁 6~9시 소비가 전년보다 최대 70% 늘었습니다(런던시청, 2024-02-28)</td></tr>
+      <tr><td>시간대 할인 예약</td><td>Eatigo(동남아, The Edge Malaysia 2018·eatigo.com)</td><td>빈 시간 좌석에 할인 예약을 붙여 그 시간 매출이 평균 약 30% 늘었습니다. 식당 4,000곳 이상, 누적 500만 명 이상</td></tr>
       <tr><td>관객 연결·선결제</td><td>고양시 공연 쿠폰북(2025), 서울 달빛상품권(2026-10)</td><td>공연 관객 쿠폰에 업소 38곳 참여. 달빛상품권은 17~24시 결제, 10% 할인. 데모의 예약과 할인은 돈이 오가지 않는 약속입니다</td></tr>
       <tr><td>초기 유입</td><td>서울시 실시간 도시데이터 혼잡도 4단계, 토스 앱인토스(2026-08), 손목닥터9988 밤 산책 챌린지(2026-10), 달빛야장 6곳</td><td>가입자가 0명이어도 혼잡도 지도와 예상 매출은 공공데이터만으로 작동합니다. 사람은 이미 큰 서비스(토스 3,000만, 손목닥터 303만)와 상인회에서 빌려 옵니다</td></tr>
       <tr><td>할인 여력·카드사</td><td>2025 외식업체 경영실태조사(식재료비 40.7%), 금융위 우대수수료(2025-02, 영세 0.4%), 2014 송파구 티켓 할인</td><td>10% 할인해도 재료비를 빼면 매출의 약 절반이 남습니다(추정). 카드사는 우대수수료 구조상 캐시백을 직접 낼 이유가 약해 데이터·쿠폰 노출로만 참여합니다</td></tr>
@@ -321,7 +322,6 @@ async function main() {
   let OM = null, ind = "CS100001", ownerOk = false, ownerSig = "", opens = { Q: 5, total: 0, byArea: {}, go: {}, recent: [] }, events = [], ownerArea = OWNERS[0].area, until = "24:00", tween = null;
   const myKeys = MOCK ? (JSON.parse(MS.getItem("gy-mock") || "{}").keys || {}) : (() => { try { return JSON.parse(sessionStorage.getItem("gy-open") || "{}"); } catch { return {}; } })();
   const ptr = { x: 0.5, y: 0.5 };
-  const feats = D.geo.features.filter((f) => D.byId.has(f.properties.id));
   const overviewZoom = () => clamp(Math.log2(stage.clientWidth / 760) + 10.75, 9.4, 11.4);
 
   /** 손전등: 포인터 근처 골목은 저녁의 불빛을 되찾는다. 0~1 */
@@ -339,24 +339,25 @@ async function main() {
     const nightK = h < 21 ? 0 : h < 21.8 ? (h - 21) / 0.8 : h < 24 ? 1 : Math.max(0.35, 1 - (h - 24) / 2);
     const z = map.getZoom(), far = clamp(1 - (z - 11.6) / 1.6, 0, 1), elev = clamp(Math.pow(2, 11.4 - z), 0.1, 1);
     const tk = torch ? `${torch.lng.toFixed(4)},${torch.lat.toFixed(4)}` : "";
-    const wished = mode === "late" || mode === "night" ? D.districts.filter((d) => wish[d.id]) : [];
+    const wished = !APP && (mode === "late" || mode === "night") ? D.districts.filter((d) => wish[d.id]) : [];
     const day = dayOf(h) > 0.5, blend = day ? { depthWriteEnabled: false } : additive;
     const openDs = OWNERS.filter((o) => opens.byArea[o.area]?.ok).map((o) => ({ ...o, n: opens.byArea[o.area].n }));
     overlay.setProps({ layers: [
-      new ScatterplotLayer({ id: day ? "spill-d" : "spill", data: D.districts, parameters: blend, getPosition: (d) => [d.lon, d.lat],
+      new ScatterplotLayer({ id: day ? "spill-d" : "spill", data: APP ? [] : D.districts, parameters: blend, getPosition: (d) => [d.lon, d.lat],
         getRadius: (d) => 140 + 1100 * Math.sqrt(d.srMax / D.maxSr), getFillColor: (d) => day ? [242, 145, 10, 34 * far * Math.pow(litOf(d), 1.5)] : [255, 160, 60, 72 * far * Math.pow(litOf(d), 1.5)],
         radiusUnits: "meters", radiusMaxPixels: 46, updateTriggers: { getFillColor: [h, tk, far] } }),
-      new ScatterplotLayer({ id: day ? "people-d" : "people", data: D.districts, parameters: blend, getPosition: (d) => [d.lon, d.lat],
+      new ScatterplotLayer({ id: day ? "people-d" : "people", data: APP ? [] : D.districts, parameters: blend, getPosition: (d) => [d.lon, d.lat],
         getRadius: (d) => 90 + 900 * Math.sqrt(rateAt(d.fr, h) / D.maxFr), getFillColor: (d) => day ? [40, 85, 243, 34 * far * (rateAt(d.fr, h) / d.frMax)] : [120, 165, 255, (14 + 66 * nightBlue) * far * (rateAt(d.fr, h) / d.frMax)],
         radiusUnits: "meters", radiusMaxPixels: 40, updateTriggers: { getRadius: h, getFillColor: [h, far] } }),
-      new GeoJsonLayer({ id: "sales", data: feats, extruded: true, pickable: true, material: { ambient: 0.5, diffuse: 0.55, shininess: 4, specularColor: [60, 40, 20] },
-        getElevation: (f) => { const d = D.byId.get(f.properties.id); return (25 + 1500 * Math.sqrt(Math.min(1, d.dens / D.maxDens)) * litOf(d)) * elev * (APP === "citizen" ? 0.4 : 1); },
-        getFillColor: (f) => { const d = D.byId.get(f.properties.id); const lit = Math.min(1, litOf(d));
-          if (selected === d.id) return [255, 255, 255, 240];
+      // 상권마다 불빛 하나(면 대신 점): 크기는 매출 밀도, 밝기는 그 시각의 매출. 앱 화면에서는 골목만 남기고 뺀다
+      new ScatterplotLayer({ id: "sales", data: APP ? [] : D.districts, parameters: blend, pickable: true, getPosition: (d) => [d.lon, d.lat],
+        getRadius: (d) => 60 + 260 * Math.sqrt(Math.min(1, d.dens / D.maxDens)), radiusUnits: "meters", radiusMinPixels: 1.6, radiusMaxPixels: 16,
+        getFillColor: (d) => { const lit = Math.min(1, litOf(d));
+          if (selected === d.id) return [255, 255, 255, 250];
           if (opened.has(d.id)) return [255, 214, 120, 250 * (0.75 + 0.25 * pulse)];
-          const k = (APP === "citizen" ? 0.4 : 1) * (APP && shopZoom ? 0.35 : 1); return day ? [245, 140 + 40 * lit, 30 + 30 * lit, (10 + 120 * lit * lit) * k] : [255, 128 + 52 * lit, 28 + 50 * lit * lit, (16 + 214 * lit * lit) * k]; },
-        updateTriggers: { getElevation: [h, tk, elev], getFillColor: [h, tk, selected, opened.size, opened.size ? now : 0, day, shopZoom] },
-        onClick: ({ object }) => object && select(object.properties.id) }),
+          return day ? [235, 120 + 50 * lit, 20 + 30 * lit, 30 + 200 * lit * lit] : [255, 150 + 50 * lit, 50 + 60 * lit * lit, 20 + 235 * lit * lit]; },
+        updateTriggers: { getFillColor: [h, tk, selected, opened.size, opened.size ? now : 0, day] },
+        onClick: ({ object }) => object && select(object.id) }),
       new ScatterplotLayer({ id: "gap", data: nightK > 0 && mode !== "late" && mode !== "owner" ? D.gaps : [], parameters: additive, stroked: true, filled: true, getPosition: (d) => [d.lon, d.lat],
         getRadius: (d) => (240 + 520 * Math.sqrt(d.sleepFood / D.gaps[0].sleepFood)) * (0.75 + 0.5 * pulse),
         getFillColor: [255, 70, 100, 30 * nightK], getLineColor: [255, 107, 125, 255 * nightK * (1 - 0.6 * pulse)],
@@ -377,7 +378,7 @@ async function main() {
         widthUnits: "meters", getWidth: 46, widthMinPixels: 10, capRounded: true, jointRounded: true, updateTriggers: { getColor: now } }),
       new PathLayer({ id: "alley", data: APP ? OWNERS.filter((o) => o.path) : [], parameters: { depthWriteEnabled: false, depthCompare: "always" }, getPath: (o) => o.path,
         getColor: (o) => (opens.byArea[o.area]?.ok ? [255, 214, 140, 255] : [120, 170, 255, 230]), widthUnits: "meters", getWidth: 12, widthMinPixels: 3, capRounded: true, jointRounded: true,
-        pickable: true, onClick: ({ object }) => object && APP === "citizen" && (openAlley = object.area, drawLate(), fly({ center: object.ll, zoom: 16, pitch: 35 })), updateTriggers: { getColor: [JSON.stringify(opens.byArea)] } }),
+        pickable: true, onClick: ({ object }) => object && APP === "citizen" && (openAlley = object.area, drawLate(), fly({ center: object.ll, zoom: innerWidth < 960 ? 15.3 : 16, pitch: 35 })), updateTriggers: { getColor: [JSON.stringify(opens.byArea)] } }),
       new ScatterplotLayer({ id: "open", data: mode === "late" || mode === "owner" || mode === "biz" ? openDs : [], parameters: additive, stroked: true, filled: true, getPosition: (o) => o.ll,
         getRadius: (o) => (260 + 120 * Math.sqrt(o.n)) * (1 + 0.35 * pulse), getFillColor: [255, 190, 90, 70], getLineColor: [255, 214, 140, 255 * (1 - 0.5 * pulse)],
         lineWidthUnits: "pixels", getLineWidth: 2.5, radiusUnits: "meters", radiusMinPixels: 10, radiusMaxPixels: 80, updateTriggers: { getRadius: now, getLineColor: now } }),
@@ -386,7 +387,7 @@ async function main() {
 
   const CRGB = { "여유": [31, 191, 106], "보통": [245, 196, 0], "약간 붐빔": [255, 138, 31], "붐빔": [240, 68, 82] };
   const crowd = () => (live?.areas || []).filter((x) => PLACE_LL[x.area] && CRGB[x.congest]).map((x) => ({ ...x, rgb: CRGB[x.congest] }));
-  const nearData = () => NEAR.map((a) => liveOf(a)).filter((x) => x && PLACE_LL[x.area]).map((x) => { const d = trend[x.area]?.d; return { ...x, rgb: d == null ? CRGB[x.congest] || [150, 160, 175] : d >= 0.02 ? [49, 130, 246] : d <= -0.02 ? [240, 68, 82] : [150, 160, 175] }; });
+  const nearData = () => NEAR.filter((a) => a !== ownerArea).map((a) => liveOf(a)).filter((x) => x && PLACE_LL[x.area]).map((x) => { const d = trend[x.area]?.d; return { ...x, rgb: d == null ? CRGB[x.congest] || [150, 160, 175] : d >= 0.02 ? [49, 130, 246] : d <= -0.02 ? [240, 68, 82] : [150, 160, 175] }; });
   function setRoll(el, text) { if (el.textContent === text) return; el.textContent = text; if (!calm) { el.classList.remove("turn"); void el.offsetWidth; el.classList.add("turn"); } }
   function hud() {
     const hh = h % 24;
@@ -424,14 +425,14 @@ async function main() {
   function fly(opts) { flying = true; hands = false; map.flyTo({ duration: calm ? 0 : 1700, ...opts }); map.once("moveend", () => { flying = false; }); }
   function goTo(id) { const d = D.byId.get(id); fly({ center: [d.lon, d.lat], zoom: 13.8, pitch: 58 }); select(id); }
 
-  // 여기 열어줘 · 오늘 늦게까지 여는 골목
+  // 여기도 열어 주세요 · 오늘 늦게까지 여는 골목
   async function refreshWish() { try { const j = await getJSON(`${api()}/api/wish`, 5000); const now = performance.now(); for (const k in j.wish) if (j.wish[k] !== wish[k]) pulseAt[k] = now; wish = j.wish; wishTotal = j.total; drawLate(); } catch { drawLate(true); } }
   // 예시 화면용 가짜 집계(서버와 같은 모양으로 돌려준다)
   const mk = MOCK && JSON.parse(MS.getItem("gy-mock") || "null") || { list: { "건대입구역": [5, "24:00"], "성수카페거리": [3, "24:00"], "잠실새내역": [5, "01:00"] }, go: { "건대입구역": 23, "성수카페거리": 12, "잠실새내역": 8 } };
   const mockView = () => (MS.setItem("gy-mock", JSON.stringify({ ...mk, my: [...myGo], keys: myKeys })), { Q: 5, byArea: Object.fromEntries(Object.entries(mk.list).map(([a, [n, l]]) => [a, { n, demo: 0, latest: l, ok: n >= 5 }])), go: { ...mk.go }, recent: [] });
   async function refreshOpens() {
     resv = loadResv();
-    if (MOCK) { try { const st = JSON.parse(MS.getItem("gy-mock") || "null"); if (st) { mk.list = st.list; mk.go = st.go; } } catch {} return setOpens(mockView()); }
+    if (MOCK) { try { const st = JSON.parse(MS.getItem("gy-mock") || "null"); if (st) { mk.list = st.list; mk.go = st.go; for (const k in myKeys) if (!st.keys?.[k]) delete myKeys[k]; Object.assign(myKeys, st.keys || {}); } } catch {} return setOpens(mockView()); }
     try { setOpens(await getJSON(`${api()}/api/open`, 5000)); } catch {}
   }
   function setOpens(j) {
@@ -490,7 +491,7 @@ async function main() {
       ${offline ? `<p class="t-fine">지금은 집계 서버에 닿지 않아요. 다시 연결되면 반영돼요.</p>` : ""}
       ${TOSS ? `<p class="t-fine">가게 이름과 할인은 시범 운영을 위한 예시예요.</p>` : ""}
       ${APP ? "" : `<div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="사장님 앱 QR 코드" width="112" height="112" /><div><b>사장님 앱</b><p>같이 열기 약속이 5곳 모이면 이 지도에 골목이 켜져요.</p></div></div>`}`;
-    el.querySelectorAll("[data-alley]").forEach((b) => { b.onclick = () => { const ar = b.dataset.alley; openAlley = openAlley === ar ? null : ar; const o = OWNERS.find((x) => x.area === ar); if (openAlley) fly(APP ? { center: o.ll, zoom: 16, pitch: 35 } : { center: o.ll, zoom: 14.2, pitch: 58 }); drawLate(); }; });
+    el.querySelectorAll("[data-alley]").forEach((b) => { b.onclick = () => { const ar = b.dataset.alley; openAlley = openAlley === ar ? null : ar; const o = OWNERS.find((x) => x.area === ar); if (openAlley) fly(APP ? { center: o.ll, zoom: innerWidth < 960 ? 15.3 : 16, pitch: 35 } : { center: o.ll, zoom: 14.2, pitch: 58 }); drawLate(); }; });
     el.querySelectorAll("[data-place]").forEach((b) => { b.onclick = () => fly({ center: PLACE_LL[b.dataset.place], zoom: 13.6, pitch: 50 }); });
     el.querySelectorAll("[data-resv]").forEach((b) => { b.onclick = () => { const [ar, nm] = b.dataset.resv.split("|"); openSheet(ar, nm); }; });
     el.querySelectorAll("[data-unresv]").forEach((b) => { b.onclick = () => { resv = resv.filter((r) => r.id !== b.dataset.unresv); saveResv(); drawLate(); if (mode === "owner") drawOwner(); toast("예약을 취소했어요"); }; });
@@ -609,7 +610,7 @@ async function main() {
     const resvBox = `<div class="o-resv"><h5>오늘 밤 예약<b>${mineR.length ? `${mineR.length}팀 · ${people}명` : "0팀"}</b></h5>${mineR.length ? mineR.map((r) => `<p><b>${hm(r.time)}</b> ${r.people}명 · ${COUPON}% 할인</p>`).join("") : ""}<small>${g ? `골목 전체로는 ${g}명이 예약했어요` : "골목이 열리면 예약 손님이 여기에 보여요"}</small></div>`;
     $("ownerBody").innerHTML = `
       <div class="phone reveal is-visible"><div class="screen">
-        <div class="o-shop"><span class="sh-av">${shop[0]}</span><div><b>${shop}</b><small>${o.label} · ${m ? m.name : ""} · 평소 ${hm(me?.[2] || "21:00")} 마감</small></div>${done ? `<span class="pill ${ok ? "on" : ""}">${ok ? "확정" : "약속함"}</span>` : ""}</div>
+        <div class="o-shop"><span class="sh-av">${shop[0]}</span><div><b>${shop}</b><small>${[o.label, m?.name, `평소 ${hm(me?.[2] || "21:00")} 마감`].filter(Boolean).join(" · ")}</small></div>${done ? `<span class="pill ${ok ? "on" : ""}">${ok ? "확정" : "약속함"}</span>` : ""}</div>
         ${today}
         <div class="noti glass light ${done && ok ? "done" : ""}">
           ${done ? `<div class="o-big"><b>${ok ? `오늘 ${hm(a.latest)}까지<br />골목이 함께 열어요` : `${Qn() - n}곳만 더 모이면<br />함께 열어요`}</b></div>
@@ -682,7 +683,7 @@ async function main() {
     } catch (e) { btn.disabled = false; btn.textContent = "지금은 보낼 수 없어요. 다시 눌러 주세요"; }
   }
   function tweenTo(to, sec) { if (APP) return; tween = { from: h, to, t0: performance.now(), ms: calm ? 1 : sec * 1000 }; setPlaying(false); }
-  function flyOwner() { const o = OWNERS.find((x) => x.area === ownerArea), me = SHOPS[o.area].find((x) => x[0] === ownerShopOf(o.area)); fly({ center: me && innerWidth >= 960 ? shopLL(o, me) : o.ll, zoom: innerWidth < 960 ? 15.3 : 15.9, pitch: 35, bearing: 0 }); drawPins(); }
+  function flyOwner() { const o = OWNERS.find((x) => x.area === ownerArea), me = SHOPS[o.area].find((x) => x[0] === ownerShopOf(o.area)); fly({ center: me && innerWidth >= 960 ? shopLL(o, me) : o.path ? along(o.path, 0.32).p : o.ll, zoom: innerWidth < 960 ? 15.6 : 15.9, pitch: 35, bearing: 0 }); drawPins(); }
 
   // 장면
   const pins = [];
@@ -731,8 +732,8 @@ async function main() {
           continue;
         }
         pin(o.ll, `<b>${o.label}</b><small>${o.street && APP ? `${o.street} · ` : ""}${a?.ok ? `${hm(a.latest)}까지 열어요` : mode === "owner" && !a ? "오늘 밤 예보" : `${Qn() - (a?.n || 0)}곳 더 모이면 열려요`}</small>${a?.ok && mode === "late" ? `<em>${COUPON}%</em>` : ""}`, `tag ${a?.ok ? "lit" : ""}`, () => {
-          if (APP === "citizen") { openAlley = o.area; drawLate(); return fly({ center: o.ll, zoom: 16, pitch: 35 }); }
-          if (APP) return fly({ center: o.ll, zoom: 16, pitch: 35 });
+          if (APP === "citizen") { openAlley = o.area; drawLate(); return fly({ center: o.ll, zoom: innerWidth < 960 ? 15.3 : 16, pitch: 35 }); }
+          if (APP) return fly({ center: o.ll, zoom: innerWidth < 960 ? 15.3 : 16, pitch: 35 });
           ownerArea = o.area; location.hash = "#owner"; }, APP ? o.anchor : "center");
       }
     }

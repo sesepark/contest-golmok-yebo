@@ -714,3 +714,10 @@ details.crit h6 { margin: 14px 0 6px; font-size: 13px; font-weight: 800; color: 
 .sh-info b.b { color: #3182f6; }
 .sh-info small { display: block; margin-top: 2px; font-size: 11px; color: #8b95a1; }
 .sheet .sh-sub { color: #6b7684; }
+@media (max-width: 959px) {
+  .pin.shop { padding: 4px 8px 4px 6px; border-radius: 10px; }
+  .pin.shop::before { width: 6px; height: 6px; margin-right: 5px; }
+  .pin.shop .sp-t b { font-size: 11.5px; }
+  .pin.shop:not(.mine) .sp-t small { display: none; }
+  .pin.shop em { top: -13px; right: -4px; font-size: 10px; padding: 1px 5px; }
+}

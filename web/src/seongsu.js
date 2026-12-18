@@ -75,7 +75,6 @@ function chart(place, s, fcst, win) {
     <text x="${nine + 4}" y="${T + 10}" font-size="9" fill="#b62446">밤 9시 이후</text>
     <polyline points="${line(s.pay, s.bc)}" fill="none" stroke="#f2910a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
     <polyline points="${line(s.people, s.bp)}" fill="none" stroke="#2855f3" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
-    <polyline points="${fcPts}" fill="none" stroke="#2855f3" stroke-width="2" stroke-dasharray="3 5" opacity="0.75"/>
     ${hours}
   </svg>`;
 }

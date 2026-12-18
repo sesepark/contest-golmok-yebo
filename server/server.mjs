@@ -218,6 +218,17 @@ http.createServer(async (req, res) => {
       const days = fs.readdirSync(DATA).filter((x) => /^live-\d{8}\.jsonl$/.test(x)).sort();
       return send(res, 200, { area, row: best, since: days[0]?.slice(5, 13) || null });
     }
+    // 써 본 사람의 한 줄 후기. 공개 목록은 없고(개수만), 발표에 쓸지는 남긴 사람의 동의로 정한다
+    if (u.pathname === "/api/review" && req.method === "POST") {
+      if (!allowed("r" + ip, 5, 600000) || !allowed("R" + ip0, 300, 600000)) return send(res, 429, { error: "잠시 뒤에 다시 보내 주세요" });
+      const b = await body(req, 4000);
+      const text = String(b.text || "").trim().slice(0, 300);
+      if (text.length < 4) return send(res, 400, { error: "한 줄만 적어 주세요" });
+      const rec = { at: kst(), role: String(b.role || "").slice(0, 10), who: String(b.who || "").trim().slice(0, 20), text, ok: !!b.ok, tried: String(b.tried || "").slice(0, 20) };
+      fs.appendFileSync(path.join(DATA, "reviews.jsonl"), JSON.stringify(rec) + "\n");
+      return send(res, 200, { ok: true });
+    }
+    if (u.pathname === "/api/review") { let n = 0; try { n = fs.readFileSync(path.join(DATA, "reviews.jsonl"), "utf8").split("\n").filter(Boolean).length; } catch {} return send(res, 200, { count: n }); }
     if (u.pathname === "/api/wish" && req.method === "GET") return send(res, 200, { total: Object.values(wish).reduce((a, b) => a + b, 0), wish });
     if (u.pathname === "/api/wish" && req.method === "POST") {
       if (!allowed(ip, 30, 60000) || !allowed("W" + ip0, 900, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
