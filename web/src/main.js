@@ -45,7 +45,7 @@ if (APP) {
   ch.classList.add("app-on");
   ch.querySelector("h2").innerHTML = APP === "owner" ? "오늘 밤 예보" : "오늘 늦게 여는 골목";
   ch.querySelector(".lead").innerHTML = APP === "owner"
-    ? "업종을 고르면 오늘 밤 한 시간 더 열 때의 예상 매출이 나옵니다. 같은 골목 5곳이 모이면 같이 열고, 모이지 않으면 아무도 연장하지 않습니다."
+    ? "오늘 밤 한 시간 더 열 때의 예상 매출입니다. 같은 골목 5곳이 모이면 같이 열고, 모이지 않으면 아무도 연장하지 않습니다."
     : "불 켜진 골목은 오늘 늦게까지 엽니다. 아직 모으는 골목은 <b>갈게요</b>를 누르면 열릴 가능성이 커집니다.";
 }
 
@@ -376,7 +376,7 @@ async function main() {
     try { setOpens(await getJSON(`${api()}/api/open`, 5000)); } catch {}
   }
   function setOpens(j) {
-    opens = j; opened = new Set(OWNERS.filter((o) => opens.byArea[o.area]?.ok).map((o) => o.id));
+    opens = { ...j, byArea: j?.byArea || {}, go: j?.go || {} }; opened = new Set(OWNERS.filter((o) => opens.byArea[o.area]?.ok).map((o) => o.id));
     const wasOk = ownerOk; ownerOk = !!opens.byArea[ownerArea]?.ok;
     drawLate(); if (mode === "late" || mode === "owner" || mode === "biz") drawPins();
     const sig = JSON.stringify([opens.byArea[ownerArea], opens.go?.[ownerArea]]), changed = sig !== ownerSig; ownerSig = sig;
@@ -398,7 +398,7 @@ async function main() {
     el.innerHTML = `
       ${coupons.map((o) => `<div class="coupon"><span>🎟</span><div><b>${o.label} ${COUPON}% 할인</b><small>오늘 ${opens.byArea[o.area].latest}까지 · 골목의 같이 연 가게에서 이 화면을 보여 주세요</small></div></div>`).join("")}
       <div class="tonight glass light">
-        <div class="tn-head"><b>오늘 밤 지도</b><span>${at ? `${at} 기준 · ` : ""}서울시 실시간 도시데이터</span></div>
+        <div class="tn-head"><b>오늘 밤 지도</b><span>${at ? `${at} 기준 · ` : ""}${live?.src || "서울시 실시간 도시데이터"}</span></div>
         <div class="legend"><span>🌙 늦게까지 열어요</span><span>🟢 여유</span><span>🟡 보통</span><span>🟠 약간 붐빔</span><span>🔴 붐빔</span></div>
         <ul class="tn-list">${OWNERS.map((o) => { const a = opens.byArea[o.area], g = opens.go?.[o.area] || 0, n = a?.n || 0, mine = myGo.has(o.area);
           return `<li data-area="${o.area}" class="svc ${a?.ok ? "on" : ""}"><span class="e">${emo(o.area)}</span><span class="t"><b>${o.label}</b><small>${a?.ok ? `${a.latest}까지 열어요 · 갈게요 누르면 ${COUPON}% 할인` : `가게 ${Qn() - n}곳 더 모이면 열려요`}${g ? ` · ${g}명 갈게요` : ""}${a?.demo ? ` · 시연 ${a.demo}곳 포함` : ""}</small></span><button type="button" class="gobtn" data-go="${o.area}" ${mine ? "disabled" : ""}>${mine ? "갈게요 ✓" : "갈게요"}</button></li>`; }).join("")}
@@ -410,9 +410,8 @@ async function main() {
         <p>🎟 <b>갈게요 할인</b> · 골목이 열리면 갈게요를 누른 분께 ${COUPON}% 할인 쿠폰</p>
         <p>🌙 <b>달빛상품권</b> · 달빛야장 상권(건대입구 등)에서 17~24시 10% 할인</p>
         <p>👟 <b>손목닥터9988 밤 산책</b> · 열린 골목을 인증 장소로 넣자고 서울시에 제안합니다</p></div>
-      <div class="wishbox glass light"><p>가고 싶은 골목이 닫혀 있나요? 지도에서 그 골목을 누르고 <b>여기 열어줘</b>를 남겨 주세요. 지금까지 <b>${wishTotal.toLocaleString()}표</b>.</p></div>
       ${top.length && !APP ? `<h4 class="sub">가장 많이 불린 골목</h4><ol class="rank">${top.map(([k, v], i) => { const d = D.byId.get(k); return `<li data-id="${k}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${v}<small>표</small></span></li>`; }).join("")}</ol>` : ""}
-      <div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="사장님 앱 QR 코드" width="112" height="112" /><div><b>휴대폰으로 직접 눌러 보세요</b><p>사장님 앱에서 같이 열기를 약속하고, 다섯 곳이 모이면 이 지도에 골목이 켜집니다.</p></div></div>`;
+      <div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="사장님 앱 QR 코드" width="112" height="112" /><div><b>사장님 앱</b><p>같이 열기 약속이 5곳 모이면 이 지도에 골목이 켜집니다.</p></div></div>`;
     el.querySelectorAll("li[data-id]").forEach((li) => { li.onclick = () => goTo(li.dataset.id); });
     el.querySelectorAll("li[data-area]").forEach((li) => { li.onclick = () => { const o = OWNERS.find((x) => x.area === li.dataset.area); fly({ center: o.ll, zoom: 14.2, pitch: 58 }); }; });
     el.querySelectorAll("li[data-place]").forEach((li) => { li.onclick = () => fly({ center: PLACE_LL[li.dataset.place], zoom: 13.6, pitch: 50 }); });
@@ -469,7 +468,7 @@ async function main() {
         <div class="noti glass light ${done && ok ? "done" : ""}">
           <div class="from"><span class="lamp"></span>골목예보 · 오늘 밤 예보</div>
           ${done ? `<h5>${ok ? `🌙 골목 연장 확정 · 오늘 ${a.latest}까지` : `약속했습니다 · ${n}/${Qn()}곳`}</h5>
-            <p>${ok ? `${o.label} 가게 ${n}곳이 같이 엽니다. 시민 앱 지도에 켜졌고, 갈게요를 누른 손님 <b>${g}명</b>에게 ${COUPON}% 할인 쿠폰이 나갔습니다. 내일 아침, 오늘 밤 카드 결제가 지난주 같은 요일보다 얼마나 늘었는지 알려 드릴게요.`
+            <p>${ok ? `${o.label} 가게 ${n}곳이 같이 엽니다. 시민 앱 지도에 켜졌고, 갈게요를 누른 손님 <b>${g}명</b>에게 ${COUPON}% 할인 쿠폰이 나갔습니다.`
               : `저녁 7시까지 ${Qn()}곳이 모이면 골목 연장이 확정되고 시민 앱에 켜집니다. 모이지 않으면 평소대로 닫으시면 됩니다.`}</p>
             ${quorum}
             ${ok ? "" : `<button class="btn ghost" type="button" id="ownerFill">시연: 이웃 가게 약속 채우기</button>`}<div class="row"><a class="btn" href="${APP ? "?app=citizen" : "#late"}">시민 앱에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
