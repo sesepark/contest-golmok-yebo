@@ -1037,3 +1037,27 @@ html:not(.intro-show) .intro { display: none !important; }
 .spl-more { display: block; margin-top: 8px; padding: 6px 2px 2px; font-size: 13px; font-weight: 800; color: #03a14b; text-decoration: none; }
 .spl-more::after { content: " ›"; }
 .seat.off { color: #8b95a1 !important; }
+/* 오늘 밤 놀기 좋은 곳 */
+.t-sub small { margin-left: 6px; font-size: 12px; font-weight: 600; color: #8b95a1; }
+.picks { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 8px; margin: 0 -2px 6px; scroll-snap-type: x mandatory; }
+.pick { flex: none; width: 214px; scroll-snap-align: start; padding: 14px 14px 12px; border: 0; border-radius: 18px; text-align: left; font: inherit; cursor: pointer;
+  background: linear-gradient(160deg, rgba(255,255,255,.96), rgba(236,243,255,.92)); box-shadow: 0 6px 20px rgba(30,60,140,.1), inset 0 0 0 1px rgba(49,130,246,.16); }
+.pick.ok { background: linear-gradient(160deg, #fffaf1, #fff0d9); box-shadow: 0 6px 20px rgba(255,160,60,.16), inset 0 0 0 1.5px rgba(255,180,84,.6); }
+.pk-th { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #3182f6; color: #fff; font-size: 11.5px; font-weight: 800; }
+.pick.ok .pk-th { background: #ff9f1c; }
+.pick b { display: block; margin: 8px 0 8px; font-size: 16px; font-weight: 800; color: #191f28; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-why { display: flex; flex-wrap: wrap; gap: 4px; }
+.pk-why i { font-style: normal; padding: 3px 7px; border-radius: 8px; background: rgba(255,255,255,.85); font-size: 11.5px; font-weight: 700; color: #4e5968; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick.ok .pk-why i:first-child { color: #c76a00; }
+/* 사장님: 손님에게 보이는 우리 가게 */
+.o-board { margin: 10px 0; padding: 14px; border-radius: 16px; background: rgba(255,255,255,.9); box-shadow: inset 0 0 0 1px rgba(49,130,246,.14); }
+.o-board h5 { margin: 0 0 4px; font-size: 15px; font-weight: 800; color: #191f28; }
+.o-board h5 small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: #8b95a1; }
+.o-board h6 { margin: 12px 0 6px; font-size: 12.5px; font-weight: 700; color: #6b7684; }
+.o-board .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ob-note { display: flex; gap: 6px; }
+.ob-note input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: #f2f4f6; font: inherit; font-size: 13.5px; color: #191f28; outline: none; }
+.ob-note input:focus { box-shadow: inset 0 0 0 2px #3182f6; background: #fff; }
+.ob-note button { flex: none; height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: #3182f6; color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.o-board .oc-sw { margin-top: 10px; }
+.o-board .oc-sw b small { display: block; font-size: 11.5px; font-weight: 600; color: #8b95a1; }
