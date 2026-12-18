@@ -130,6 +130,17 @@ async function load() {
   );
   HOODS = al?.hoods || []; ALLEYS = al?.alleys || [];
   for (const a of ALLEYS) { ALLEY[a.id] = a; a.mid = along(a.path, 0.5).p; a.hoodLabel = HOODS.find((h) => h.id === a.hood)?.label || ""; }
+  // 성수 밖 골목은 골목 id로 고정된 예시 값(새로고침해도 같다). 동네마다 한두 골목은 켜진다
+  for (const a of ALLEYS) {
+    if (BASE.open[a.id]) continue;
+    let h = 7; for (const ch of a.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const r = () => ((h = (h * 1103515245 + 12345) >>> 0) / 4294967296);
+    const lit = r() < 0.34, n = lit ? Math.min(a.shops.length, 5 + Math.floor(r() * 2)) : Math.floor(r() * 4);
+    const pick = [...a.shops].sort(() => r() - 0.5).slice(0, n);
+    BASE.open[a.id] = pick.map((x) => [x[0], ["23:00", "24:00", "24:00", "01:00", "02:00"][Math.floor(r() * 5)]]);
+    BASE.want[a.id] = 4 + Math.floor(r() * (lit ? 34 : 18));
+    BASE.resv[a.id] = Array.from({ length: Math.floor(r() * (lit ? 4 : 2)) }, () => [a.shops[Math.floor(r() * a.shops.length)][0], ["22:00", "23:00", "24:00"][Math.floor(r() * 3)], 2 + Math.floor(r() * 3)]);
+  }
   const byId = new Map();
   for (const d of districts || []) {
     d.sr = d.s.map((v, i) => v / HOURS[i]);
@@ -262,7 +273,7 @@ async function main() {
   let h = START, playing = !calm, mode = "night", selected = null, last = performance.now(), frameNo = 0;
   let torch = null, torchUntil = 0, hands = false, flying = false, wish = {}, pulseAt = {};
   let OM = null, events = [], live = null, until = "24:00", tween = null;
-  let lastSpread = null, hood = "seongsu", openAlley = null, sheet = null, lateSig = "", evMore = false;
+  let kindF = "all", lastSpread = null, hood = "seongsu", openAlley = null, sheet = null, lateSig = "", evMore = false;
   const F = { alleys: true, events: true, coupons: true, crowd: true }; // 지도에 무엇을 띄울지
   const ptr = { x: 0.5, y: 0.5 };
   const overviewZoom = () => clamp(Math.log2(stage.clientWidth / 760) + 10.75, 9.4, 11.4);
@@ -281,6 +292,15 @@ async function main() {
   const saveResv = () => store(RKEY, { date: today(), list: myResv });
   const wantKey = "gy-want", myWant = new Set(((store(wantKey) || {}).date === today() && store(wantKey).ids) || []);
   const cpnKey = "gy-cpn", myCpn = new Set(((store(cpnKey) || {}).date === today() && store(cpnKey).ids) || []);
+  const favKey = "gy-fav", myFav = new Set(store(favKey) || []); // 찜은 날짜와 상관없이 남긴다
+  const KIND_G = { 밥: ["한식", "양식", "중식", "일식"], 술: ["주점", "와인바"], 카페: ["카페", "베이커리"] };
+  const kindOk = (k) => kindF === "all" || KIND_G[kindF]?.includes(k);
+  const won = (n) => (n >= 10000 ? `${(n / 10000).toFixed(n % 10000 ? 1 : 0)}만` : n % 1000 ? n.toLocaleString() : `${n / 1000}천`) + " 원";
+  // 지금 자리: 시간과 좌석 수로 정한 예시(밤 8~10시가 가장 붐빈다)
+  const seatNow = (inf, nm) => { const H = nowH(), peak = Math.max(0, 1 - Math.abs(H - 20.5) / 4), k = ((nm.charCodeAt(0) + nm.length * 7) % 10) / 10, v = peak * 0.8 + k * 0.35 - (inf?.seats || 20) / 120;
+    return v > 0.75 ? ["거의 찼어요", "hi"] : v > 0.45 ? ["보통이에요", "mid"] : ["자리 여유", "lo"]; };
+  const mapLinks = (area, nm) => { const a = ALLEY[area], i = a.shops.findIndex((x) => x[0] === nm), ll = shopLL(a, Math.max(0, i)), inf = a.shops[i]?.[3] || {};
+    return { naver: `https://map.naver.com/p/search/${encodeURIComponent(inf.a || `${a.name} ${nm}`)}`, kakao: `https://map.kakao.com/link/to/${encodeURIComponent(nm)},${ll[1].toFixed(6)},${ll[0].toFixed(6)}` }; };
   const ST = {};
   function stOf(id) {
     if (ST[id]) return ST[id];
@@ -472,7 +492,7 @@ async function main() {
   // ── 시민 앱
   function drawLate() {
     const el = $("lateBody"); if (!el || APP !== "citizen") return;
-    const sig = JSON.stringify([stSig, opens.want, opens.resv.length, myResv, hood, openAlley, offline, events.length, evMore, (live?.areas || []).length, [...myWant], [...myCpn], Math.floor(nowH() >= 19)]);
+    const sig = JSON.stringify([stSig, opens.want, opens.resv.length, myResv, hood, openAlley, offline, events.length, evMore, kindF, [...myFav], (live?.areas || []).length, [...myWant], [...myCpn], Math.floor(nowH() >= 19)]);
     if (sig === lateSig) return; lateSig = sig;
     const H = HOODS.find((x) => x.id === hood);
     const list = ALLEYS.filter((a) => a.hood === hood).map((a) => ({ a, s: stOf(a.id) })).sort((x, y) => (y.s.ok - x.s.ok) || (y.s.n - x.s.n));
@@ -483,20 +503,23 @@ async function main() {
     const ticket = (r) => { const st = rStat(r), S = { ok: ["확정", "ok"], wait: ["확인 중", "wait"], no: ["취소", "no"] }[st.k];
       return `<div class="ticket ${S[1]}"><div class="tk-top"><span class="tk-tag">${S[0]}</span><div><b>${r.shop}</b><small>오늘 ${hm(r.time)} · ${r.people}명</small></div>${st.late ? `<em>${COUPON}%</em>` : ""}</div>
         <p>${st.k === "ok" ? (st.late ? "평소보다 늦게 여는 날이라 10% 할인돼요. 가게에서 이 화면을 보여 주세요." : "가게에서 이 화면을 보여 주세요.") : st.k === "wait" ? "사장님이 열기로 하면 바로 확정돼요. 저녁 7시까지 정해지지 않으면 취소돼요." : "오늘은 늦게 열지 않기로 했어요."}</p>
-        <div class="tk-row">${st.k === "no" ? `<button type="button" class="tk-go" data-nearok="${r.area}">근처 여는 골목 보기</button>` : ""}<button type="button" class="tk-x" data-unresv="${r.id}">예약 취소</button></div></div>`; };
+        <div class="tk-row">${st.k === "no" ? `<button type="button" class="tk-go" data-nearok="${r.area}">근처 여는 골목 보기</button>` : `<button type="button" class="tk-go" data-way="${r.area}|${r.shop}">길찾기</button><button type="button" class="tk-go2" data-shop="${r.area}|${r.shop}">가게 정보</button>`}<button type="button" class="tk-x" data-unresv="${r.id}">예약 취소</button></div></div>`; };
     const cps = coupons();
     const mine = cps.filter((c) => myCpn.has(c.id));
+    const favs = [...myFav].map((k) => { const [ar, nm] = k.split("|"), a = ALLEY[ar], sh = a?.shops.find((x) => x[0] === nm); return sh && { a, sh, u: stOf(ar).shops[nm] }; }).filter(Boolean);
     el.innerHTML = `
       ${myResv.length || mine.length ? `<h4 class="t-sub">내 예약과 쿠폰</h4>${myResv.map(ticket).join("")}${mine.length ? `<div class="cbox">${mine.map((c) => `<div class="cpn-mini ${c.c}"><span>${c.tag}</span><b>${c.t}</b></div>`).join("")}</div>` : ""}` : ""}
+      ${favs.length ? `<h4 class="t-sub">찜한 가게<small>${favs.length}곳</small></h4><div class="favs">${favs.map(({ a, sh, u }) => `<button type="button" data-shop="${a.id}|${sh[0]}"><b>${sh[0]}</b><small>${a.hoodLabel} · ${u ? `<i class="y">${hm(u)}까지</i>` : `${hm(sh[2])} 마감`}</small></button>`).join("")}</div>` : ""}
       <h4 class="t-sub">오늘의 쿠폰</h4>
       <div class="cpns">${cps.map((c) => `<div class="cpn ${c.c}"><i class="cp-line"></i><span class="cp-tag">${c.tag}</span><b>${c.t}</b><small>${c.s}</small><button type="button" data-cpn="${c.id}" ${myCpn.has(c.id) ? "disabled" : ""}>${myCpn.has(c.id) ? "받았어요" : "받기"}</button></div>`).join("")}</div>
       <h4 class="t-sub">오늘 밤 여는 골목</h4>
       <div class="hoods">${HOODS.map((x) => { const hs = hoodStat(x.id); return `<button type="button" data-hood="${x.id}" class="${x.id === hood ? "on" : ""}"><b>${x.label}</b><small>${hs.lit ? `${hs.lit}곳 열어요` : `골목 ${hs.all}곳`}</small></button>`; }).join("")}</div>
+      <div class="kinds">${[["all", "전체"], ["밥", "밥"], ["술", "술"], ["카페", "카페·빵"]].map(([v, l]) => `<button type="button" data-kind="${v}" class="${kindF === v ? "on" : ""}">${l}</button>`).join("")}</div>
       <div class="alleys">${list.map(({ a, s }) => { const on = openAlley === a.id, wanted = myWant.has(a.id);
         return `<section class="alley ${s.ok ? "ok" : ""} ${on ? "on" : ""}" data-alley="${a.id}">
           <button type="button" class="al-head" data-al="${a.id}"><span class="al-t"><b>${a.name}</b><small>${s.ok ? `<i class="pill on">${hm(s.latest)}까지</i>${s.n}곳이 함께 열어요` : s.n ? `<i class="pill">${s.n}/${Q}곳</i>열기로 한 가게 ${s.n}곳` : `<i class="pill">0/${Q}곳</i>아직 정하는 중`}</small><small class="al-d">가고 싶어요 ${s.want + (wanted && MOCK ? 0 : 0)} · 예약 ${s.teams}팀</small></span><span class="al-go">${on ? "접기" : "가게 보기"}</span></button>
-          ${on ? `<ul class="shops">${a.shops.map(([nm, kind, close]) => { const u = s.shops[nm], booked = myResv.some((r) => r.shop === nm && r.area === a.id);
-            return `<li><span class="sh-av">${nm[0]}</span><span class="sh-t"><b>${nm}</b><small>${kind} · ${u ? `<i class="y">${hm(u)}까지 열어요</i>` : `${hm(close)} 마감`}</small></span>${booked ? `<span class="sh-done">예약됨</span>` : `<button type="button" class="sh-btn" data-resv="${a.id}|${nm}">예약</button>`}</li>`; }).join("")}</ul>
+          ${on ? `<ul class="shops">${a.shops.filter((x) => kindOk(x[1])).map(([nm, kind, close, inf]) => { const u = s.shops[nm], booked = myResv.some((r) => r.shop === nm && r.area === a.id);
+            return `<li><button type="button" class="sh-open" data-shop="${a.id}|${nm}"><span class="sh-av k-${KIND_G.술.includes(kind) ? "s" : KIND_G.카페.includes(kind) ? "c" : "b"}">${nm[0]}</span><span class="sh-t"><b>${nm}${myFav.has(`${a.id}|${nm}`) ? `<i class="fav-on" aria-label="찜"></i>` : ""}</b><small>${inf ? `<i class="star">★ ${inf.r}</i> · ` : ""}${u ? `<i class="y">${hm(u)}까지 열어요</i>` : `${hm(close)} 마감`}</small>${inf?.m ? `<small class="sh-menu">${inf.m[0][0]} ${won(inf.m[0][1])}${inf.m[1] ? ` · ${inf.m[1][0]}` : ""}</small>` : ""}</span></button>${booked ? `<span class="sh-done">예약됨</span>` : `<button type="button" class="sh-btn" data-resv="${a.id}|${nm}">예약</button>`}</li>`; }).join("") || `<li class="sh-none">이 골목엔 고른 종류의 가게가 없어요</li>`}</ul>
             <div class="al-act"><button type="button" class="want ${wanted ? "on" : ""}" data-want="${a.id}" ${wanted ? "disabled" : ""}>${wanted ? "가고 싶어요 보냈어요" : "이 골목 가고 싶어요"}</button><p>${s.ok ? "오늘 밤 여는 골목이에요. 마감 뒤 예약은 10% 할인돼요." : `가고 싶어요와 예약이 사장님께 전해져요. ${Q - s.n}곳 더 열면 골목이 지도에 켜져요.`}</p></div>` : ""}
         </section>`; }).join("")}</div>
       ${evs.length ? `<div class="evline"><h5>공연 끝나고 가기 좋아요 <i class="cp-mini">티켓 ${COUPON}%</i></h5>${evs.map(evRow).join("")}</div>` : ""}
@@ -509,6 +532,9 @@ async function main() {
     el.querySelectorAll("[data-al]").forEach((b) => { b.onclick = () => { const id = b.dataset.al; if (openAlley === id) { openAlley = null; drawLate(); return; } pickAlley(id); }; });
     el.querySelectorAll("[data-place]").forEach((b) => { b.onclick = () => fly({ center: PLACE_LL[b.dataset.place], zoom: 13.6, pitch: 45 }); });
     el.querySelectorAll("[data-resv]").forEach((b) => { b.onclick = () => { const [ar, nm] = b.dataset.resv.split("|"); openSheet(ar, nm); }; });
+    el.querySelectorAll("[data-shop]").forEach((b) => { b.onclick = () => { const [ar, nm] = b.dataset.shop.split("|"); shopInfo(ar, nm); }; });
+    el.querySelectorAll("[data-kind]").forEach((b) => { b.onclick = () => { kindF = b.dataset.kind; lateSig = ""; drawLate(); pinSig = ""; drawPins(); }; });
+    el.querySelectorAll("[data-way]").forEach((b) => { b.onclick = () => { const [ar, nm] = b.dataset.way.split("|"); window.open(mapLinks(ar, nm).kakao, "_blank", "noopener"); }; });
     el.querySelectorAll("[data-unresv]").forEach((b) => { b.onclick = () => cancelResv(b.dataset.unresv); });
     el.querySelectorAll("[data-nearok]").forEach((b) => { b.onclick = () => { const a0 = ALLEY[b.dataset.nearok], n = alleyNear(a0.mid); if (n) pickAlley(n.a.id); }; });
     el.querySelectorAll("[data-want]").forEach((b) => { b.onclick = () => want(b.dataset.want); });
@@ -528,6 +554,91 @@ async function main() {
     if (MOCK) { mk.resv = mk.resv.filter((x) => x[4] !== id); saveMk(); setOpens(mk); }
     else if (r?.sid) try { const q = await fetch(`${api()}/api/resv`, { method: "POST", headers: HDR, body: JSON.stringify({ cancel: r.sid }), signal: AbortSignal.timeout(6000) }); if (q.ok) setOpens(await q.json()); } catch {}
     lateSig = ""; drawLate(); toast("예약을 취소했어요");
+  }
+  // 지도 위 검색: 가게 이름, 대표 메뉴, 업종, 골목·동네 이름
+  function initSearch() {
+    if (APP !== "citizen" || $("mSearch")) return;
+    const box = document.createElement("div"); box.className = "msearch"; box.id = "mSearch";
+    box.innerHTML = `<input id="mSearchIn" type="search" placeholder="가게·메뉴·골목 검색" autocomplete="off" enterkeyhint="search" aria-label="가게, 메뉴, 골목 검색"><div class="ms-res" id="mSearchRes" role="listbox" hidden></div>`;
+    stage.appendChild(box);
+    const inp = box.querySelector("input"), res = box.querySelector(".ms-res");
+    const norm = (t) => String(t || "").replace(/\s+/g, "").toLowerCase();
+    const find = (q) => {
+      const Q0 = norm(q); if (!Q0) return [];
+      const out = [];
+      for (const H of HOODS) if (norm(H.label).includes(Q0)) out.push({ k: 0, type: "hood", H });
+      for (const a of ALLEYS) {
+        if (norm(a.name).includes(Q0)) out.push({ k: 1, type: "alley", a });
+        for (const sh of a.shops) { const [nm, kind, , inf = {}] = sh, mm = (inf.m || []).find((m) => norm(m[0]).includes(Q0));
+          const k = norm(nm).startsWith(Q0) ? 0.5 : norm(nm).includes(Q0) ? 1.5 : mm ? 2 : norm(kind).includes(Q0) || (inf.t || []).some((t) => norm(t).includes(Q0)) ? 3 : norm(a.hoodLabel).includes(Q0) ? 4 : 9;
+          if (k < 9) out.push({ k: k - (stOf(a.id).shops[nm] ? 0.3 : 0), type: "shop", a, sh, mm }); }
+      }
+      return out.sort((x, y) => x.k - y.k).slice(0, 8);
+    };
+    let hits = [];
+    const go = (h) => { res.hidden = true; inp.blur(); if (!h) return;
+      if (h.type === "hood") { hood = h.H.id; openAlley = null; lateSig = ""; drawLate(); toHood(h.H.id); }
+      else if (h.type === "alley") pickAlley(h.a.id);
+      else { pickAlley(h.a.id); setTimeout(() => shopInfo(h.a.id, h.sh[0]), 650); } };
+    const paint = () => { hits = find(inp.value);
+      res.innerHTML = hits.length ? hits.map((h, i) => h.type === "shop" ? (() => { const [nm, , close, inf = {}] = h.sh, u = stOf(h.a.id).shops[nm];
+          return `<button type="button" data-i="${i}"><b>${nm}</b><small>${h.a.hoodLabel} ${h.a.name} · ${u ? `<i class="y">${hm(u)}까지</i>` : `${hm(close)} 마감`}</small>${h.mm ? `<small class="mm">${h.mm[0]} ${won(h.mm[1])}</small>` : inf.r ? `<small class="mm">★ ${inf.r} · ${inf.p}</small>` : ""}</button>`; })()
+        : h.type === "alley" ? `<button type="button" data-i="${i}"><b>${h.a.name}</b><small>골목 · ${h.a.hoodLabel} · 가게 ${h.a.shops.length}곳</small></button>`
+        : `<button type="button" data-i="${i}"><b>${h.H.label}</b><small>동네 · 골목 ${ALLEYS.filter((a) => a.hood === h.H.id).length}곳</small></button>`).join("")
+        : inp.value.trim() ? `<p>‘${inp.value.trim().replace(/[<>&"]/g, "")}’에 맞는 가게가 없어요. 메뉴 이름(국밥, 와인, 소금빵)으로도 찾을 수 있어요.</p>` : "";
+      res.hidden = !inp.value.trim();
+      res.querySelectorAll("[data-i]").forEach((b) => { b.onclick = () => go(hits[+b.dataset.i]); }); };
+    inp.addEventListener("input", paint);
+    inp.addEventListener("focus", paint);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(hits[0]); } if (e.key === "Escape") { res.hidden = true; inp.blur(); } });
+    document.addEventListener("pointerdown", (e) => { if (!box.contains(e.target)) res.hidden = true; });
+  }
+  function shopInfo(area, nm) {
+    const a = ALLEY[area], S = shopOf(area, nm); if (!a || !S) return;
+    sheet?.remove();
+    const [, kind, close, inf = {}] = S, s0 = stOf(area), u = s0.shops[nm], decided = nowH() >= 19, key = `${area}|${nm}`, L = mapLinks(area, nm), seat = seatNow(inf, nm);
+    const more = u ? Math.round(tnum(u) - tnum(close)) : 0, booked = myResv.find((r) => r.area === area && r.shop === nm), shut = nowH() >= 12 && nowH() >= tnum(u || close) - 0.25;
+    if (shut) { seat[0] = "영업 끝"; seat[1] = "off"; }
+    const facts = [inf.pk && "주차 가능", inf.pet && "반려동물 함께", inf.kids && "아이 의자", ...(inf.t || [])].filter(Boolean);
+    sheet = document.createElement("div"); sheet.className = "sheet-wrap";
+    // 우리 것(오늘 늦게 여는지·예약·할인·사장님 한마디)만 직접 보여 주고, 메뉴·리뷰·주소 같은 가게 정보는 네이버 지도·카카오맵에 연결한다
+    sheet.innerHTML = `<div class="sheet shop" role="dialog" aria-label="${nm}">
+      <div class="sh-grab"></div>
+      <div class="sp-head"><span class="sp-av">${nm[0]}</span><div><h3>${nm}</h3><p class="sh-sub">${kind} · ${a.hoodLabel} ${a.name}</p></div>
+        <button type="button" class="sp-fav ${myFav.has(key) ? "on" : ""}" id="spFav" aria-label="찜하기" aria-pressed="${myFav.has(key)}"></button></div>
+      <div class="sh-info">
+        <div><span>오늘 영업</span><b>${hm(u || close)}${u ? "까지" : " 마감"}</b><small>${u ? (more > 0 ? `평소보다 ${more}시간 더` : "늦게까지") : decided ? "오늘은 평소대로" : "늦게 열지 정하는 중"}</small></div>
+        <div><span>지금 자리</span><b class="seat ${seat[1]}">${seat[0]}</b><small>${shut ? "내일 다시 만나요" : inf.w ? `대기 ${inf.w}분쯤` : "사장님이 알려 줘요"}</small></div>
+        <div><span>마감 뒤 예약</span><b class="b">${COUPON}% 할인</b><small>${hm(close)} 이후</small></div>
+      </div>
+      ${inf.d ? `<p class="sp-desc"><b>사장님 한마디</b>${inf.d}${u ? `. 오늘은 ${hm(u)}까지 열어요` : ""}</p>` : ""}
+      <div class="sp-linked">
+        <div class="spl-head"><b>가게 정보</b><span class="spl-src"><i class="nv">N</i>네이버 지도 연동</span></div>
+        ${inf.r ? `<p class="sp-rate"><i class="star">★ ${inf.r}</i> 방문자 리뷰 ${inf.n.toLocaleString()} · ${inf.p}</p>` : ""}
+        ${inf.m ? `<ul class="sp-menu">${inf.m.map(([m, w]) => `<li><span>${m}</span><b>${won(w)}</b></li>`).join("")}</ul>` : ""}
+        ${facts.length ? `<div class="sp-tags">${facts.map((t) => `<span>${t}</span>`).join("")}</div>` : ""}
+        ${inf.a ? `<button type="button" class="sp-addr" id="spAddr"><span>${inf.a}${inf.f ? ` · ${inf.f}` : ""}</span><small>복사</small></button>` : ""}
+        <a class="spl-more" href="${L.naver}" target="_blank" rel="noopener">메뉴·리뷰·사진은 네이버 지도에서 보기</a>
+      </div>
+      <div class="sp-acts">
+        <a class="sp-act nv" href="${L.naver}" target="_blank" rel="noopener"><i>N</i>네이버 지도</a>
+        <a class="sp-act kk" href="${L.kakao}" target="_blank" rel="noopener"><i>K</i>카카오 길찾기</a>
+        <button type="button" class="sp-act sh" id="spShare"><i>↗</i>공유</button>
+      </div>
+      ${booked ? `<button type="button" class="cta2 on" disabled>오늘 ${hm(booked.time)} ${booked.people}명 예약돼 있어요</button>` : shut ? `<button type="button" class="cta" disabled>오늘은 영업이 끝났어요</button>` : `<button type="button" class="cta" id="spResv">${u || !decided ? `예약하기 · 마감 뒤 ${COUPON}% 할인` : "예약하기"}</button>`}
+      <button type="button" class="cta2" id="sheetX">닫기</button></div>`;
+    const close_ = () => { sheet?.remove(); sheet = null; };
+    sheet.querySelector("#sheetX").onclick = close_;
+    sheet.onclick = (e) => { if (e.target === sheet) close_(); };
+    sheet.querySelector("#spResv")?.addEventListener("click", () => openSheet(area, nm));
+    sheet.querySelector("#spFav").onclick = (e) => { const on = !myFav.has(key); on ? myFav.add(key) : myFav.delete(key); store(favKey, [...myFav]);
+      e.currentTarget.classList.toggle("on", on); e.currentTarget.setAttribute("aria-pressed", on); toast(on ? "찜했어요. 위쪽 '찜한 가게'에서 다시 볼 수 있어요" : "찜을 풀었어요"); lateSig = ""; drawLate(); };
+    sheet.querySelector("#spAddr")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(inf.a); toast("주소를 복사했어요"); } catch { toast(inf.a); } });
+    sheet.querySelector("#spShare").onclick = async () => {
+      const url = `${location.origin}${location.pathname}?app=citizen${MOCK ? "&mock=1" : ""}&shop=${encodeURIComponent(key)}`, text = `${nm} · ${a.hoodLabel} ${a.name}${u ? ` · 오늘 ${hm(u)}까지` : ""}`;
+      try { if (navigator.share) await navigator.share({ title: nm, text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); toast("링크를 복사했어요"); } } catch {}
+    };
+    document.body.appendChild(sheet);
   }
   function openSheet(area, shop) {
     sheet?.remove();
@@ -769,9 +880,9 @@ async function main() {
     if (mm === "story") return;
     const B = map.getBounds(), inView = (ll) => B.contains(ll);
     const pin = (ll, html, cls, onclick, anchor = "center") => { const el = document.createElement("div"); el.className = `pin ${cls}`; el.innerHTML = html; if (onclick) el.onclick = (e) => { e.stopPropagation(); onclick(); }; pins.push(new maplibregl.Marker({ element: el, anchor }).setLngLat(ll).addTo(map)); };
-    const shopPins = (a) => { const s = stOf(a.id); a.shops.forEach((sh, i) => { const [nm, , close] = sh, u = s.shops[nm], me = APP === "owner" && a.id === OWNER.alley && nm === OWNER.shop;
+    const shopPins = (a) => { const s = stOf(a.id); a.shops.forEach((sh, i) => { if (APP === "citizen" && !kindOk(sh[1])) return; const [nm, , close] = sh, u = s.shops[nm], me = APP === "owner" && a.id === OWNER.alley && nm === OWNER.shop;
       pin(shopLL(a, i), `<span class="sp-t"><b>${me ? "내 가게" : nm}</b><small>${u ? `${hm(u)}까지` : `${hm(close)} 마감`}</small></span>${u && F.coupons && APP !== "owner" ? `<em>${COUPON}%</em>` : ""}`, `shop ${u ? "on" : ""} ${me ? "mine" : ""}`,
-        () => { if (APP === "owner") { if (!me) toast(`${nm} · ${u ? `${hm(u)}까지 열어요` : "아직 정하지 않았어요"}`); } else openSheet(a.id, nm); }); }); };
+        () => { if (APP === "owner") { if (!me) toast(`${nm} · ${u ? `${hm(u)}까지 열어요` : "아직 정하지 않았어요"}`); } else shopInfo(a.id, nm); }); }); };
     // 가게 이름표가 좁은 골목에 몰려 겹치면 위아래·옆으로 비켜 놓는다(쿠폰 배지 자리까지 포함)
     const hitR = (a, b, pad = 4) => !(a.right + pad < b.left || a.left - pad > b.right || a.bottom + pad < b.top || a.top - pad > b.bottom);
     const spreadShops = lastSpread = () => {
@@ -815,7 +926,7 @@ async function main() {
     }
     // 시민 지도(소개 페이지의 골목 장면도 같은 지도)
     if (lvl === 0 && F.alleys) for (const H of HOODS) { const hs = hoodStat(H.id);
-      pin(H.ll, `<b>${H.label}</b><small>${hs.lit ? `여는 골목 ${hs.lit}곳` : `골목 ${hs.all}곳`}</small>${hs.lit && F.coupons ? `<em>쿠폰</em>` : ""}`, `tag hood ${hs.lit ? "lit" : ""}`, () => { hood = H.id; openAlley = null; drawLate(); toHood(H.id); }, { seongsu: "bottom-right", kondae: "top-left", jamsil: "left" }[H.id] || "center"); }
+      pin(H.ll, `<b>${H.label}</b><small>${hs.lit ? `여는 골목 ${hs.lit}곳` : `골목 ${hs.all}곳`}</small>${hs.lit && F.coupons ? `<em>쿠폰</em>` : ""}`, `tag hood ${hs.lit ? "lit" : ""}`, () => { hood = H.id; openAlley = null; drawLate(); toHood(H.id); }, { seongsu: "bottom-right", kondae: "top-left", jamsil: "left", yeonnam: "bottom", euljiro: "bottom", yongri: "top" }[H.id] || "center"); }
     // 가장 가까이 보면 한 골목의 가게만(고른 골목, 아니면 화면 가운데 골목), 나머지 골목은 이름표로
     const focus = lvl === 2 ? (openAlley && inView(ALLEY[openAlley].mid) ? ALLEY[openAlley] : ALLEYS.map((a) => ({ a, k: Math.hypot((a.mid[0] - c.lng) * 88, (a.mid[1] - c.lat) * 111) })).sort((x, y) => x.k - y.k)[0]?.a) : null;
     if (lvl >= 1 && F.alleys) for (const a of ALLEYS) { if (!inView(a.mid) || a === focus) continue; const s = stOf(a.id);
@@ -852,7 +963,7 @@ async function main() {
     if (m === "night") { setPlaying(!calm); fly({ center: [126.99, 37.548], zoom: overviewZoom(), pitch: 50, bearing: -10 }); drawPins(); return; }
     setPlaying(false); h = 23;
     if (m === "owner") { flyOwner(); drawOwner(); }
-    if (m === "late") fly(APP ? { center: [innerWidth < 960 ? 127.045 : 126.99, 37.548], zoom: overviewZoom() + 0.15, pitch: 35, bearing: 0 } : { center: [127.0, 37.55], zoom: overviewZoom() + 0.35, pitch: 42, bearing: -6 });
+    if (m === "late") fly(APP ? { center: [innerWidth < 960 ? 127.02 : 126.99, 37.548], zoom: overviewZoom() + (innerWidth < 960 ? -0.1 : 0.15), pitch: 35, bearing: 0 } : { center: [127.0, 37.55], zoom: overviewZoom() + 0.35, pitch: 42, bearing: -6 });
     if (m === "hood") fly({ center: [127.0545, 37.5425], zoom: phone() ? 14.3 : 14.8, pitch: 40, bearing: -8 });
     drawChips(); drawPins();
   }
@@ -970,7 +1081,7 @@ async function main() {
     requestAnimationFrame(frame);
   }
   initGlass();
-  map.on("load", () => { map.jumpTo({ zoom: overviewZoom() }); stage.dataset.mode = "night"; if (APP) { mode = ""; setMode(APP === "owner" ? "owner" : "late"); } drawChips(); requestAnimationFrame(frame); });
+  map.on("load", () => { map.jumpTo({ zoom: overviewZoom() }); stage.dataset.mode = "night"; if (APP) { mode = ""; setMode(APP === "owner" ? "owner" : "late"); } initSearch(); const sq = new URLSearchParams(location.search).get("shop"); if (APP === "citizen" && sq) { const [ar, nm] = sq.split("|"); if (ALLEY[ar]) setTimeout(() => { pickAlley(ar); shopInfo(ar, nm); }, 900); } drawChips(); requestAnimationFrame(frame); });
   intro.then(() => { stage.classList.add("arrived"); });
   addEventListener("resize", () => { map.resize(); });
   window.__gy = { map, D, set: (v) => { h = v; setPlaying(false); }, select, setMode, watch, stOf, get h() { return h; } };
