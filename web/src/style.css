@@ -439,3 +439,27 @@ html.intro-on .stage { transform: scale(0.96); }
 .intro-key.p i { background: #7aa5ff; box-shadow: 0 0 12px #7aa5ff; } .intro-key.p b { color: #a9c3ff; }
 .intro-key.s i { background: #ffaa46; box-shadow: 0 0 12px #ffaa46; } .intro-key.s b { color: #ffc27a; }
 @media (max-width: 640px) { .intro-key { font-size: 12px; padding: 6px 10px; } }
+
+/* 앱 모드 (?app=owner · ?app=citizen): 이야기 없이 휴대폰 앱 한 화면 */
+.applink { display: inline-block; margin-top: 18px; font-size: 15px; font-weight: 800; color: var(--blue); }
+.app .appbar { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100% - 20px)); height: 52px; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; border-radius: 999px; }
+.app .appbar .logo { font-size: 18px; }
+.apptabs { margin-left: auto; display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(12, 36, 94, 0.07); }
+.apptabs a { padding: 7px 16px; border-radius: 999px; font-size: 14px; font-weight: 800; color: var(--ink-600); }
+.apptabs a.on { background: var(--blue); color: #fff; box-shadow: 0 4px 14px rgba(40, 85, 243, 0.3); }
+.appabout { padding: 0 8px; font-size: 13px; font-weight: 700; color: var(--ink-500); }
+html.app { scroll-padding-top: 0; }
+.app .top, .app .foot, .app .story > .chapter:not(.app-on), .app .sky, .app .meters, .app .stagectl, .app .caption, .app .applink, .app .qrcard, .app .phone .status { display: none; }
+.app .layout { display: block; max-width: 520px; margin: 0 auto; padding: 68px 0 0; }
+.app .stage-col { position: sticky; top: 64px; height: 40dvh; padding: 0 10px; z-index: 10; background: linear-gradient(180deg, #fff 92%, rgba(255, 255, 255, 0)); }
+.app .stage { border-radius: 22px; box-shadow: 0 14px 34px rgba(12, 24, 52, 0.2); }
+.app .clock { left: 16px; top: 14px; } .app .clock .time { font-size: 34px; } .app .clock .band { margin-top: 2px; font-size: 11px; }
+.app .story { padding: 0 16px 40px; }
+.app .chapter.app-on { min-height: 0; padding: 18px 0 30px; }
+.app .chapter.app-on .eyebrow { display: none; }
+.app .chapter.app-on h2 { font-size: 26px; }
+.app .chapter.app-on .lead { margin-top: 8px; font-size: 14px; }
+.app .phone { width: 100%; margin: 14px 0 0; padding: 0; background: none; box-shadow: none; }
+.app .phone .screen { min-height: 0; padding: 0; background: none; }
+.app .card { position: fixed; left: max(10px, calc(50% - 250px)); right: max(10px, calc(50% - 250px)); top: auto; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; max-height: 62dvh; z-index: 40; box-shadow: 0 -8px 44px rgba(22, 37, 75, 0.22); }
+.app .card.glass { background: rgba(255, 255, 255, 0.97); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }

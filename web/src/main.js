@@ -23,7 +23,21 @@ const OWNERS = [
 const UNTIL = ["23:00", "24:00", "01:00", "02:00"];
 const SEONGSU = "3110131"; // 성수동카페거리
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const phone = () => innerWidth <= 1040;
+// ?app=owner · ?app=citizen: 이야기 없이 휴대폰 앱 한 화면만 보여 준다
+const APP = (() => { const a = new URLSearchParams(location.search).get("app"); return a === "owner" || a === "citizen" ? a : null; })();
+const phone = () => innerWidth <= 1040 || !!APP;
+if (APP) {
+  document.documentElement.classList.add("app", `app-${APP}`);
+  const bar = document.getElementById("appbar"); bar.hidden = false;
+  bar.querySelectorAll("[data-app]").forEach((a) => a.classList.toggle("on", a.dataset.app === APP));
+  document.title = APP === "owner" ? "골목예보 · 사장님 앱" : "골목예보 · 시민 앱";
+  const ch = document.getElementById(APP === "owner" ? "owner" : "late");
+  ch.classList.add("app-on");
+  ch.querySelector("h2").innerHTML = APP === "owner" ? "오늘 밤 예보" : "오늘 늦게 여는 골목";
+  ch.querySelector(".lead").innerHTML = APP === "owner"
+    ? "골목을 고르면 오늘 밤 예상 인구와 근처 행사가 끝나는 시각이 나옵니다. 마감 시각을 고르고 누르면 시민 앱 지도에 바로 켜집니다."
+    : "사장님이 오늘 더 열기로 한 골목이 지도에 켜집니다. 문 닫힌 골목은 지도에서 눌러 <b>여기 열어줘</b>를 남겨 주세요.";
+}
 
 const $ = (id) => document.getElementById(id);
 const won = (v) => (v >= 1e12 ? `${(v / 1e12).toFixed(1)}조` : `${Math.round(v / 1e8).toLocaleString()}억`);
@@ -401,12 +415,12 @@ async function main() {
         <div class="noti glass light ${done ? "done" : ""}">
           <div class="from"><span class="lamp"></span>골목예보 · 오늘 밤 예보</div>
           <h5>${done ? `오늘 ${key.until}까지 엽니다` : head}</h5>
-          ${done ? `<p>시민 지도의 '오늘 늦게까지 여는 골목'에 ${o.label}이 켜졌습니다. 내일 아침, 오늘 밤 카드 결제가 지난주 같은 요일보다 얼마나 늘었는지 알려 드릴게요.</p>`
+          ${done ? `<p>시민 앱 지도의 ${o.label}에 불이 켜졌습니다. 내일 아침, 오늘 밤 카드 결제가 지난주 같은 요일보다 얼마나 늘었는지 알려 드릴게요.</p>`
             : `<p>${keep != null ? `밤 10시에도 저녁 인구의 <b class="c-people">${Math.round(keep * 100)}%</b> 수준이 예상됩니다. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐입니다(서울 평균 ${pct(avg, 1)}).</p>
           <p class="verdict ${worth ? "go" : ""}">${worth ? "오늘은 한 시간 더 열어 볼 만한 밤입니다" : "오늘은 평소대로 닫아도 되는 밤입니다"}</p>`}
           ${fc.length ? `<div class="bars">${fc.slice(0, 10).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${hr(f)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
           <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없습니다</span>`}</div>
-          ${done ? `<div class="row"><a class="btn" href="#late">시민 지도에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
+          ${done ? `<div class="row"><a class="btn" href="${APP ? "?app=citizen" : "#late"}">시민 앱에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
             : `<div class="untl"><span>오늘 마감</span>${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${u}</button>`).join("")}</div>
           <button class="btn" type="button" id="ownerOpen">오늘 한 시간 더 열기</button>`}
         </div>
@@ -460,7 +474,7 @@ async function main() {
     setPlaying(false); h = 22.5;
     if (m === "seongsu") fly({ center: [127.056, 37.5435], zoom: phone() ? 13 : 13.9, pitch: 58, bearing: 18 });
     if (m === "owner") { h = 16; flyOwner(); loadOwnerData().then(drawOwner); drawOwner(); }
-    if (m === "late") { h = 23; fly({ center: [127.068, 37.527], zoom: phone() ? 11.9 : 12.6, pitch: 48, bearing: -8 }); refreshWish(); refreshOpens(); }
+    if (m === "late") { h = 23; fly(APP ? { center: [127.067, 37.528], zoom: 12.35, pitch: 40, bearing: -8 } : { center: [127.068, 37.527], zoom: phone() ? 11.9 : 12.6, pitch: 48, bearing: -8 }); refreshWish(); refreshOpens(); }
     if (m === "biz") { h = 22.5; fly({ center: [127.03, 37.535], zoom: overviewZoom() + 0.6, pitch: 44, bearing: 0 }); }
     if (m === "pick") fly({ center: [126.99, 37.555], zoom: overviewZoom(), pitch: 40, bearing: 0 });
     drawPins();
@@ -485,7 +499,7 @@ async function main() {
       document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === `#${e.target.id}`));
     }
   }, { rootMargin: phone() ? "-62% 0px -30% 0px" : "-42% 0px -52% 0px" });
-  chapters.forEach((c) => scene.observe(c));
+  if (!APP) chapters.forEach((c) => scene.observe(c));
   const rev = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add("is-visible"); e.target.querySelectorAll("[data-to]").forEach(countUp); rev.unobserve(e.target); } }, { threshold: 0.2 });
   const watch = () => document.querySelectorAll(".reveal:not(.is-visible)").forEach((el) => rev.observe(el));
   watch();
@@ -569,7 +583,7 @@ async function main() {
     requestAnimationFrame(frame);
   }
   initGlass();
-  map.on("load", () => { map.jumpTo({ zoom: overviewZoom() }); stage.dataset.mode = "night"; requestAnimationFrame(frame); });
+  map.on("load", () => { map.jumpTo({ zoom: overviewZoom() }); stage.dataset.mode = "night"; if (APP) { mode = ""; setMode(APP === "owner" ? "owner" : "late"); } requestAnimationFrame(frame); });
   intro.then(() => { stage.classList.add("arrived"); });
   addEventListener("resize", () => { map.resize(); });
   window.__gy = { map, D, set: (v) => { h = v; setPlaying(false); }, select, setMode, watch, get h() { return h; } };
