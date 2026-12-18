@@ -18,6 +18,8 @@ import path from "node:path";
 const KEY = (process.env.SEOUL_KEY || "").trim();
 const PORT = +(process.env.PORT || 8790);
 const DATA = process.env.DATA_DIR || path.join(import.meta.dirname, "data");
+const WEB = path.resolve(process.env.WEB_DIR || path.join(import.meta.dirname, "web"));
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".ico": "image/x-icon", ".pbf": "application/x-protobuf", ".geojson": "application/json", ".txt": "text/plain; charset=utf-8" };
 const EVERY_MS = 5 * 60 * 1000;
 const AREAS = (process.env.AREAS ||
   "성수카페거리,잠실새내역,뚝섬역,서울숲공원,건대입구역,홍대 관광특구,강남역,명동 관광특구,이태원 관광특구,잠실 관광특구,광화문·덕수궁,왕십리역,연남동,가로수길,사당역,창동 신경제 중심지,북촌한옥마을,신촌·이대역,용리단길,압구정로데오거리,익선동"
@@ -238,6 +240,16 @@ http.createServer(async (req, res) => {
         } catch {}
       }
       return send(res, 200, { surveys: out });
+    }
+    // 웹 화면: /owner = 사장님 앱, /citizen = 시민 앱, 나머지는 소개 페이지와 정적 파일
+    if (req.method === "GET" && !u.pathname.startsWith("/api/")) {
+      if (u.pathname === "/owner" || u.pathname === "/citizen") { res.writeHead(302, { location: `/?app=${u.pathname.slice(1)}` }); return res.end(); }
+      let p = decodeURIComponent(u.pathname); if (p.endsWith("/")) p += "index.html";
+      const f = path.resolve(WEB, "." + path.posix.normalize(p));
+      if (f.startsWith(WEB + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) {
+        res.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream", "cache-control": f.endsWith(".html") ? "no-cache" : "public, max-age=3600" });
+        return fs.createReadStream(f).pipe(res);
+      }
     }
     send(res, 404, { error: "not found" });
   } catch (e) {
