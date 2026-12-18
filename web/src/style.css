@@ -744,3 +744,6 @@ details.crit h6 { margin: 14px 0 6px; font-size: 13px; font-weight: 800; color: 
 .maplegend.mine span { color: #4e5968; }
 .maplegend .ln { width: 18px; height: 5px; border-radius: 9px; background: #316ef6; box-shadow: 0 0 8px rgba(49,110,246,.7); }
 .maplegend .ln.lit { background: #ffbe5a; box-shadow: 0 0 8px rgba(255,170,60,.8); }
+
+/* 인트로는 머리 스크립트가 띄우기로 정한 때만 보인다(hidden 속성은 display:grid 에 덮여 소용없었다) */
+html:not(.intro-show) .intro { display: none !important; }

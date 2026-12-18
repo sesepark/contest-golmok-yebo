@@ -3,11 +3,8 @@
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function shouldIntro() {
-  const q = new URLSearchParams(location.search);
-  if (import.meta.env.VITE_TOSS === "1") return false;
-  if (q.get("intro") === "1") return true;
-  if (q.get("intro") === "0" || calm) return false;
-  try { return !sessionStorage.getItem("gy-intro"); } catch { return true; }
+  // index.html 머리의 스크립트가 첫 화면 전에 정해 둔다
+  return document.documentElement.classList.contains("intro-show");
 }
 
 /** dataPromise 는 load() 결과(D). 연출은 데이터가 늦어도 글자부터 시작한다. */

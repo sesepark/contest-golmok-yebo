@@ -12,8 +12,19 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
     <script src="./config.js"></script>
     <script>if ("0" === "1") document.documentElement.classList.add("app", "toss"); else if (/[?&]app=(owner|citizen)/.test(location.search)) document.documentElement.classList.add("app");</script>
-    <script type="module" crossorigin src="./assets/index-Co9IzvX-.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Dwogp7H_.css">
+    <script>
+      // 인트로를 띄울지는 첫 화면이 그려지기 전에 정한다(늦게 정하면 인트로가 잠깐 보였다가 꺼진다).
+      // 소개 페이지는 열 때마다, 사장님·시민 앱은 같은 탭에서 한 번만. ?intro=1 은 항상, ?intro=0 은 안 띄움
+      (function () {
+        var q = new URLSearchParams(location.search), h = document.documentElement, show;
+        if ("0" === "1" || q.get("intro") === "0" || matchMedia("(prefers-reduced-motion: reduce)").matches) show = false;
+        else if (q.get("intro") === "1" || !/[?&]app=/.test(location.search)) show = true;
+        else { try { show = !sessionStorage.getItem("gy-intro"); } catch (e) { show = true; } }
+        if (show) h.classList.add("intro-show", "intro-on");
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-BfgWcRJQ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-B_iKriOC.css">
   </head>
   <body>
     <div class="intro" id="intro" hidden>
