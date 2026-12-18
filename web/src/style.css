@@ -464,3 +464,27 @@ html.app { scroll-padding-top: 0; }
 .app .card { position: fixed; left: max(10px, calc(50% - 250px)); right: max(10px, calc(50% - 250px)); top: auto; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; max-height: 62dvh; z-index: 40; box-shadow: 0 -8px 44px rgba(22, 37, 75, 0.22); }
 .app .card.glass { background: rgba(255, 255, 255, 0.97); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
 .app .intro { display: none; }
+
+/* 골목 정족수 · 갈게요 · 공연 종료 */
+.quorum { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: rgba(40, 85, 243, 0.06); }
+.quorum .qhead { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 800; color: var(--navy-deep); }
+.quorum .qhead b { font-size: 20px; font-weight: 900; letter-spacing: -0.04em; color: var(--blue); font-variant-numeric: tabular-nums; }
+.quorum small { display: block; margin-top: 6px; font-size: 11.5px; line-height: 1.5; color: var(--ink-500); }
+.quorum small b { color: var(--amber, #e8890c); }
+.qbar { display: block; height: 7px; margin-top: 7px; border-radius: 999px; background: rgba(12, 36, 94, 0.1); overflow: hidden; }
+.qbar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2855f3, #ffb444); transition: width 700ms var(--ease); }
+.noti.done .qbar i { background: linear-gradient(90deg, #ffb444, #ffd27a); }
+.pledge-note { margin-top: 8px !important; font-size: 12px !important; text-align: center; color: var(--ink-500) !important; }
+.btn.ghost { background: none; color: var(--blue); box-shadow: inset 0 0 0 1.5px rgba(40, 85, 243, 0.35); }
+.openlist li { align-items: center; }
+.openlist .ol-main { flex: 1; min-width: 0; display: block; }
+.openlist .ol-main small { display: block; margin: 1px 0 0; }
+.gobtn { flex: none; margin-left: 10px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--blue); color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.gobtn:disabled { background: var(--surface-blue-strong); color: var(--blue-press); cursor: default; }
+.evbox { margin-top: 18px; padding: 18px 20px; border-radius: 22px; }
+.evbox h4 { margin: 0 0 10px; font-size: 16px; font-weight: 900; letter-spacing: -0.04em; color: var(--ink-900); }
+.evbox ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.evbox li { display: flex; gap: 12px; align-items: baseline; font-size: 13px; font-weight: 700; color: var(--ink-800); }
+.evbox li > b { flex: none; min-width: 52px; font-size: 15px; font-weight: 900; color: var(--blue); font-variant-numeric: tabular-nums; }
+.evbox li small { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-500); }
+.evbox p { margin: 8px 0 0; font-size: 13px; color: var(--ink-600); }

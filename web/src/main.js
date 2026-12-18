@@ -35,8 +35,8 @@ if (APP) {
   ch.classList.add("app-on");
   ch.querySelector("h2").innerHTML = APP === "owner" ? "오늘 밤 예보" : "오늘 늦게 여는 골목";
   ch.querySelector(".lead").innerHTML = APP === "owner"
-    ? "골목을 고르면 오늘 밤 예상 인구와 근처 행사가 끝나는 시각이 나옵니다. 마감 시각을 고르고 누르면 시민 앱 지도에 바로 켜집니다."
-    : "사장님이 오늘 더 열기로 한 골목이 지도에 켜집니다. 문 닫힌 골목은 지도에서 눌러 <b>여기 열어줘</b>를 남겨 주세요.";
+    ? "오늘 밤 예상 인구와 근처 공연이 끝나는 시각을 보고, 같은 골목 5곳이 모이면 같이 연장하기로 약속하세요. 모이지 않으면 아무도 연장하지 않습니다."
+    : "가게 5곳이 모여 확정된 골목이 지도에 켜집니다. 모으는 중인 골목에는 <b>갈게요</b>를, 다른 골목은 지도에서 눌러 <b>여기 열어줘</b>를 남겨 주세요.";
 }
 
 const $ = (id) => document.getElementById(id);
@@ -188,9 +188,9 @@ function buildStory(D) {
 
   $("bizBody").innerHTML = `
     <div class="bizgrid">
-      <article class="bizcard glass light reveal"><span class="who">사장님</span><b>무료</b><p>오늘 밤 예보와 '한 시간 더 열기'. 상인회 단위로 한꺼번에 가입합니다.</p><small>유료 월 9,900원: 7일 예보, 재료 발주량과 아르바이트 시간 추천</small></article>
-      <article class="bizcard glass light reveal" style="--d:60ms"><span class="who">구청 · 서울시</span><b>운영 화면 연 3,000만 원</b><p>달빛야장 후보 고르기, 운영한 날의 효과 측정(저녁 대비 카드 결제), 청결·안전 인력을 몇 시에 둘지.</p></article>
-      <article class="bizcard glass light reveal" style="--d:120ms"><span class="who">구단 · 공연장 · 카드사</span><b>제휴</b><p>퇴장 안내 화면과 앱에 '늦게 여는 골목' 지도를 싣고, 연장한 가게에 쿠폰을 붙입니다.</p><small>구단 시즌 라이선스 1,000만 원, 카드사 건당 수수료</small></article>
+      <article class="bizcard glass light reveal"><span class="who">사장님</span><b>무료</b><p>오늘 밤 예보, 골목 5곳 같이 열기 약속, 오늘 밤 오겠다는 손님 수. 상인회 단위로 한꺼번에 가입합니다.</p><small>유료 월 9,900원: 7일 예보, 재료 발주량과 아르바이트 시간 추천</small></article>
+      <article class="bizcard glass light reveal" style="--d:60ms"><span class="who">구청 · 서울시</span><b>켜진 골목만큼 성과형</b><p>연장이 확정된 골목·시간만큼 냅니다. 효과는 연장한 날 카드 결제를 지난주 같은 요일과 비교해 다음 날 아침 보고합니다. 달빛야장 후보 고르기와 청결·안전 인력 배치도 함께.</p><small>기본 운영 화면 연 3,000만 원 + 확정 골목·시간 정산</small></article>
+      <article class="bizcard glass light reveal" style="--d:120ms"><span class="who">구단 · 공연장 · 카드사</span><b>관객 연결</b><p>공연·경기가 끝나기 30분 전, 퇴장하는 관객에게 확정된 골목과 쿠폰을 보냅니다. 관객의 '갈게요'가 골목 정족수를 채웁니다. 선결제는 서울 달빛상품권 경로를 씁니다.</p><small>구단 시즌 라이선스 1,000만 원, 사용된 쿠폰당 정산, 카드사 결제 수수료</small></article>
     </div>
     <h4 class="sub">PoC 일정</h4>
     <ol class="steps reveal">
@@ -209,6 +209,9 @@ function buildStory(D) {
       <tr><td>실시간 인구·카드 결제</td><td>실시간 도시데이터(OA-21285): KT 인구, 신한카드 결제</td><td>오늘 밤 성수, 사장님 예보. 5분마다 직접 기록</td></tr>
       <tr><td>한 골목 그림</td><td>Google Gemini(Nano Banana) 생성</td><td>설명용 예시 장면. 저녁 8시·밤 11시 두 장을 만들어 가게 불빛만 레이어로 분리</td></tr>
       <tr><td>1기 시범 성과</td><td>서울시 발표(2026-12-15)</td><td>운영 직전 같은 요일 대비 매출: 건대 +32%, 사당 +20%, 신사 +5%</td></tr>
+      <tr><td>사장님이 일찍 닫는 이유</td><td>농식품부 2025 외식업체 경영실태조사, 한국경제(2026-07), 한경협 자영업자 조사(2025), 근로기준법 제56조</td><td>12시간 미만 영업 53.5%→68.6%. 숙박·음식점업 64.2%가 최저임금 부담. 5인 이상 사업장은 22시 이후 임금 50% 가산</td></tr>
+      <tr><td>같이 열기(정족수)</td><td>Tabarrok(1998) 조건부 성사 계약, 런던 Night Time Enterprise Zone 평가(2024)</td><td>일정 수가 모여야 성사되는 약속은 혼자 먼저 나서는 위험을 없앱니다. 런던은 거리 단위로 야간 영업을 지원해 시범 지역 유동인구가 22% 늘었습니다</td></tr>
+      <tr><td>관객 연결·선결제</td><td>고양시 공연 쿠폰북(2025), 서울 달빛상품권(2026-10)</td><td>공연 관객 쿠폰에 업소 38곳 참여. 달빛상품권은 17~24시 결제, 10% 할인. 데모의 '갈게요'는 돈이 오가지 않는 약속 수입니다</td></tr>
       <tr><td>오늘의 공연·행사</td><td>문화행사 정보(OA-15486)</td><td>사장님 예보의 '근처 행사가 끝나는 시각'. 행사 시간은 글로 적혀 있어 끝나는 시각은 추정</td></tr>
       <tr><td>가게 열림·닫힘</td><td>골목 불빛 조사(직접 걸으며 기록)</td><td>영업시간은 공공데이터에 없어 직접 셉니다</td></tr>
       <tr><td>달빛야장 시범 결과</td><td>서울시 보도자료 2026-12-15</td><td>1기 6곳, 매출 최대 32% 증가</td></tr>
@@ -262,7 +265,7 @@ async function main() {
 
   let h = START, playing = !calm, mode = "night", selected = null, last = performance.now(), frameNo = 0;
   let torch = null, torchUntil = 0, hands = false, flying = false, wish = {}, wishTotal = 0, pulseAt = {}, opened = new Set();
-  let opens = { total: 0, byArea: {}, recent: [] }, events = [], ownerArea = OWNERS[0].area, until = "24:00", tween = null;
+  let ownerOk = false, ownerSig = "", opens = { Q: 5, total: 0, byArea: {}, go: {}, recent: [] }, events = [], ownerArea = OWNERS[0].area, until = "24:00", tween = null;
   const myKeys = (() => { try { return JSON.parse(sessionStorage.getItem("gy-open") || "{}"); } catch { return {}; } })();
   const ptr = { x: 0.5, y: 0.5 };
   const feats = D.geo.features.filter((f) => D.byId.has(f.properties.id));
@@ -285,7 +288,7 @@ async function main() {
     const tk = torch ? `${torch.lng.toFixed(4)},${torch.lat.toFixed(4)}` : "";
     const wished = mode === "late" || mode === "night" ? D.districts.filter((d) => wish[d.id]) : [];
     const day = dayOf(h) > 0.5, blend = day ? { depthWriteEnabled: false } : additive;
-    const openDs = OWNERS.filter((o) => opens.byArea[o.area]).map((o) => ({ ...o, n: opens.byArea[o.area].n }));
+    const openDs = OWNERS.filter((o) => opens.byArea[o.area]?.ok).map((o) => ({ ...o, n: opens.byArea[o.area].n }));
     overlay.setProps({ layers: [
       new ScatterplotLayer({ id: day ? "spill-d" : "spill", data: D.districts, parameters: blend, getPosition: (d) => [d.lon, d.lat],
         getRadius: (d) => 140 + 1100 * Math.sqrt(d.srMax / D.maxSr), getFillColor: (d) => day ? [242, 145, 10, 34 * far * Math.pow(litOf(d), 1.5)] : [255, 160, 60, 72 * far * Math.pow(litOf(d), 1.5)],
@@ -360,24 +363,47 @@ async function main() {
     try { setOpens(await getJSON(`${api()}/api/open`, 5000)); } catch {}
   }
   function setOpens(j) {
-    opens = j; opened = new Set(OWNERS.filter((o) => opens.byArea[o.area]).map((o) => o.id));
+    opens = j; opened = new Set(OWNERS.filter((o) => opens.byArea[o.area]?.ok).map((o) => o.id));
+    const wasOk = ownerOk; ownerOk = !!opens.byArea[ownerArea]?.ok;
     drawLate(); if (mode === "late" || mode === "owner" || mode === "biz") drawPins();
+    const sig = JSON.stringify([opens.byArea[ownerArea], opens.go?.[ownerArea]]), changed = sig !== ownerSig; ownerSig = sig;
+    if (mode === "owner" && changed && !document.querySelector("#ownerBody button:disabled")) { drawOwner(); if (ownerOk && !wasOk && myKeys[ownerArea]) tweenTo(23.5, 2.6); }
   }
+  const Qn = () => opens.Q || 5;
+  const myGo = new Set((() => { try { return JSON.parse(sessionStorage.getItem("gy-go") || "[]"); } catch { return []; } })());
+  const qbar = (n) => `<span class="qbar"><i style="width:${Math.min(100, (n / Qn()) * 100).toFixed(0)}%"></i></span>`;
   function drawLate(offline) {
     const el = $("lateBody"); if (!el) return;
     const top = Object.entries(wish).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(([k]) => D.byId.has(k));
+    const okN = OWNERS.filter((o) => opens.byArea[o.area]?.ok).length;
+    const soon = events.filter((e) => e.end && OWNERS.some((o) => o.area === e.area)).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 4);
     el.innerHTML = `
       <div class="latebox glass light">
-        <div class="lt-head"><b>${(opens.total || 0).toLocaleString()}</b><span>오늘 한 시간 더 열기로 한 가게</span></div>
-        <ul class="openlist">${OWNERS.map((o) => { const a = opens.byArea[o.area]; return `<li data-area="${o.area}" class="${a ? "on" : ""}"><span class="dot"></span><b>${o.label}</b><small>${a ? `가게 ${a.n}곳 · ${a.latest}까지` : "아직 없음"}</small></li>`; }).join("")}</ul>
-        ${opens.recent?.length ? `<p class="fine">방금: ${opens.recent.slice(0, 3).map((r) => `${r.at} ${OWNERS.find((o) => o.area === r.area)?.label} ${r.until}까지`).join(" · ")}</p>` : ""}
+        <div class="lt-head"><b>${okN}</b><span>오늘 연장이 확정된 골목 · 가게 ${Qn()}곳이 모이면 확정</span></div>
+        <ul class="openlist">${OWNERS.map((o) => { const a = opens.byArea[o.area], g = opens.go?.[o.area] || 0, n = a?.n || 0;
+          return `<li data-area="${o.area}" class="${a?.ok ? "on" : ""}"><span class="dot"></span><span class="ol-main"><b>${o.label}</b><small>${a?.ok ? `골목 확정 · ${a.latest}까지` : `같이 열기 약속 ${n}/${Qn()}곳`} · 갈게요 ${g}명${a?.demo ? ` · 시연 ${a.demo}곳 포함` : ""}</small>${qbar(n)}</span><button type="button" class="gobtn" data-go="${o.area}" ${myGo.has(o.area) ? "disabled" : ""}>${myGo.has(o.area) ? "갈게요 ✓" : "갈게요"}</button></li>`; }).join("")}</ul>
+        <p class="fine">'갈게요'는 사장님 화면에 오늘 밤 올 손님 수로 보입니다. 실제 서비스에서는 서울 달빛상품권으로 미리 결제하고, 골목이 확정되지 않으면 전액 돌려받습니다.</p>
       </div>
+      <div class="evbox glass light"><h4>공연·경기가 끝나면</h4>
+        ${soon.length ? `<ul>${soon.map((e) => { const o = OWNERS.find((x) => x.area === e.area), a = opens.byArea[e.area]; return `<li><b>${e.end}${e.guess ? "쯤" : ""}</b><span>${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 24)}<small>${e.place.slice(0, 16)} → ${o.label} ${a?.ok ? `확정 · ${a.latest}까지` : `${a?.n || 0}/${Qn()}곳 모으는 중`}</small></span></li>`; }).join("")}</ul>`
+          : `<p>오늘 세 골목 근처에 등록된 공연·행사는 없습니다.</p>`}
+        <p class="fine">공연이 끝나기 30분 전, 퇴장하는 관객에게 근처의 확정된 골목과 쿠폰을 보냅니다. 관객의 '갈게요'가 골목 정족수를 채웁니다.</p></div>
       <div class="wishbox glass light"><div class="total">${wishTotal.toLocaleString()}<small>표 · 여기 열어줘</small></div>
-        <p>${offline ? "지금은 집계 서버에 닿지 않습니다. 다시 연결되면 반영됩니다." : "지도에서 골목을 누르고 <b>여기 열어줘</b>를 누르면 표가 쌓입니다. 모두가 같은 지도를 봅니다."}</p></div>
+        <p>${offline ? "지금은 집계 서버에 닿지 않습니다. 다시 연결되면 반영됩니다." : "다른 골목은 지도에서 누르고 <b>여기 열어줘</b>를 남겨 주세요. 표가 많은 골목부터 상인회에 같이 열기를 제안합니다."}</p></div>
       ${top.length ? `<h4 class="sub">가장 많이 불린 골목</h4><ol class="rank">${top.map(([k, v], i) => { const d = D.byId.get(k); return `<li data-id="${k}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${v}<small>표</small></span></li>`; }).join("")}</ol>` : ""}
-      <div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="골목예보 QR 코드" width="112" height="112" /><div><b>휴대폰으로 직접 눌러 보세요</b><p>휴대폰에서 사장님 예보의 '한 시간 더 열기'를 누르면, 이 화면의 지도에도 바로 켜집니다.</p></div></div>`;
+      <div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="사장님 앱 QR 코드" width="112" height="112" /><div><b>휴대폰으로 직접 눌러 보세요</b><p>사장님 앱에서 같이 열기를 약속하고, 다섯 곳이 모이면 이 지도에 골목이 켜집니다.</p></div></div>`;
     el.querySelectorAll("li[data-id]").forEach((li) => { li.onclick = () => goTo(li.dataset.id); });
     el.querySelectorAll("li[data-area]").forEach((li) => { li.onclick = () => { const o = OWNERS.find((x) => x.area === li.dataset.area); fly({ center: o.ll, zoom: 14.2, pitch: 58 }); }; });
+    el.querySelectorAll("[data-go]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); pledge(b.dataset.go, b); }; });
+  }
+  async function pledge(area, btn) {
+    btn.disabled = true;
+    try {
+      const r = await fetch(`${api()}/api/go`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area }), signal: AbortSignal.timeout(6000) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      myGo.add(area); try { sessionStorage.setItem("gy-go", JSON.stringify([...myGo])); } catch {}
+      setOpens(j); const nb = document.querySelector(`[data-go="${area}"]`); if (nb) nb.classList.add("pop");
+    } catch { btn.textContent = "다시 눌러 주세요"; btn.disabled = false; }
   }
   async function vote(id, btn) {
     btn.disabled = true;
@@ -407,22 +433,26 @@ async function main() {
     const worth = keep != null ? keep >= 0.5 && night < avg : night < avg;
     const head = f22 ? `오늘 밤 ${hr(f22)}시, ${o.label}에 <span class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</span>이 예상됩니다` : `오늘 밤에도 ${o.label}에는 사람이 많을 것으로 예상됩니다`;
     const ev = events.filter((e) => e.area === o.area && e.end).sort((a, b) => a.km - b.km).slice(0, 2);
-    const key = myKeys[o.area], done = !!key;
+    const key = myKeys[o.area], done = !!key, a = opens.byArea[o.area], n = a?.n || 0, g = opens.go?.[o.area] || 0, ok = !!a?.ok;
+    const quorum = `<div class="quorum"><div class="qhead"><span>${o.label} 같이 열기</span><b>${n}/${Qn()}곳</b></div>${qbar(n)}<small>갈게요 <b>${g}명</b> · 공연 관객과 시민이 오늘 밤 오겠다고 약속한 수${a?.demo ? ` · 시연 이웃 ${a.demo}곳 포함` : ""}</small></div>`;
     $("ownerBody").innerHTML = `
       <div class="phone reveal is-visible"><div class="screen">
         <div class="status"><span>오후 4:00</span><span>${o.label} 사장님</span></div>
         <div class="seg">${OWNERS.map((x) => `<button type="button" data-area="${x.area}" class="${x.area === o.area ? "on" : ""}">${x.label}<small>${x.sub}</small></button>`).join("")}</div>
-        <div class="noti glass light ${done ? "done" : ""}">
+        <div class="noti glass light ${done && ok ? "done" : ""}">
           <div class="from"><span class="lamp"></span>골목예보 · 오늘 밤 예보</div>
-          <h5>${done ? `오늘 ${key.until}까지 엽니다` : head}</h5>
-          ${done ? `<p>시민 앱 지도의 ${o.label}에 불이 켜졌습니다. 내일 아침, 오늘 밤 카드 결제가 지난주 같은 요일보다 얼마나 늘었는지 알려 드릴게요.</p>`
+          <h5>${done ? (ok ? `골목 연장 확정 · 오늘 ${a.latest}까지` : `약속했습니다 · ${n}/${Qn()}곳`) : head}</h5>
+          ${done ? (ok ? `<p>${o.label} 가게 ${n}곳이 같이 엽니다. 시민 앱 지도의 ${o.label}에 불이 켜졌고, 근처 공연 관객에게도 안내가 갑니다. 내일 아침, 오늘 밤 카드 결제가 지난주 같은 요일보다 얼마나 늘었는지 알려 드릴게요.</p>`
+              : `<p>저녁 7시까지 ${Qn()}곳이 모이면 골목 전체 연장이 확정되고 시민 앱 지도에 켜집니다. 모이지 않으면 평소대로 닫으시면 됩니다.</p>`)
             : `<p>${keep != null ? `밤 10시에도 저녁 인구의 <b class="c-people">${Math.round(keep * 100)}%</b> 수준이 예상됩니다. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐입니다(서울 평균 ${pct(avg, 1)}).</p>
           <p class="verdict ${worth ? "go" : ""}">${worth ? "오늘은 한 시간 더 열어 볼 만한 밤입니다" : "오늘은 평소대로 닫아도 되는 밤입니다"}</p>`}
-          ${fc.length ? `<div class="bars">${fc.slice(0, 10).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${hr(f)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
+          ${fc.length && !done ? `<div class="bars">${fc.slice(0, 10).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${hr(f)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
           <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없습니다</span>`}</div>
-          ${done ? `<div class="row"><a class="btn" href="${APP ? "?app=citizen" : "#late"}">시민 앱에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
+          ${quorum}
+          ${done ? `${ok ? "" : `<button class="btn ghost" type="button" id="ownerFill">시연: 이웃 가게 약속 채우기</button>`}<div class="row"><a class="btn" href="${APP ? "?app=citizen" : "#late"}">시민 앱에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
             : `<div class="untl"><span>오늘 마감</span>${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${u}</button>`).join("")}</div>
-          <button class="btn" type="button" id="ownerOpen">오늘 한 시간 더 열기</button>`}
+          <button class="btn" type="button" id="ownerOpen">${Qn()}곳이 모이면 같이 한 시간 더 열기</button>
+          <p class="pledge-note">혼자 열지 않습니다. 저녁 7시까지 ${Qn()}곳이 모이지 않으면 아무도 연장하지 않습니다.</p>`}
         </div>
         <p class="fine">시연 화면입니다. 실제로는 상인회 단위로 알림이 갑니다.</p>
       </div></div>`;
@@ -430,20 +460,23 @@ async function main() {
     B.querySelectorAll(".seg button").forEach((b) => { b.onclick = () => { ownerArea = b.dataset.area; drawOwner(); flyOwner(); }; });
     B.querySelectorAll(".untl button").forEach((b) => { b.onclick = () => { until = b.dataset.u; drawOwner(); }; });
     if ($("ownerOpen")) $("ownerOpen").onclick = (e) => openShop(o, e.currentTarget);
+    if ($("ownerFill")) $("ownerFill").onclick = (e) => openShop(o, e.currentTarget, key.key);
     if ($("ownerCancel")) $("ownerCancel").onclick = async () => {
       try { const r = await fetch(`${api()}/api/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cancel: key.key }), signal: AbortSignal.timeout(6000) }); setOpens(await r.json()); } catch {}
       delete myKeys[o.area]; saveKeys(); drawOwner(); tweenTo(16, 1.2);
     };
   }
   const saveKeys = () => { try { sessionStorage.setItem("gy-open", JSON.stringify(myKeys)); } catch {} };
-  async function openShop(o, btn) {
+  async function openShop(o, btn, fill) {
     btn.disabled = true; btn.textContent = "보내는 중…";
     try {
-      const r = await fetch(`${api()}/api/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area: o.area, until }), signal: AbortSignal.timeout(6000) });
+      const u = fill ? myKeys[o.area].until : until;
+      const r = await fetch(`${api()}/api/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fill ? { area: o.area, until: u, fill } : { area: o.area, until: u }), signal: AbortSignal.timeout(6000) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
-      myKeys[o.area] = { key: j.key, until }; saveKeys(); setOpens(j); drawOwner();
-      // 오후 4시 → 밤 11시 반: 그 골목에만 불이 남는다
-      tweenTo(23.5, 2.6);
+      if (!fill) myKeys[o.area] = { key: j.key, until: u };
+      saveKeys(); setOpens(j); drawOwner();
+      // 정족수가 차면 오후 4시 → 밤 11시 반: 그 골목에만 불이 남는다
+      if (j.byArea[o.area]?.ok) tweenTo(23.5, 2.6);
     } catch (e) { btn.disabled = false; btn.textContent = "지금은 보낼 수 없어요. 다시 눌러 주세요"; }
   }
   function tweenTo(to, sec) { tween = { from: h, to, t0: performance.now(), ms: calm ? 1 : sec * 1000 }; setPlaying(false); }
@@ -461,8 +494,8 @@ async function main() {
     if (mode === "late" || mode === "owner" || mode === "biz") {
       for (const o of OWNERS) {
         const a = opens.byArea[o.area];
-        if (mode === "owner" && o.area !== ownerArea && !a) continue;
-        pin(o.ll, `<b>${o.label}</b>${a ? `<small>가게 ${a.n}곳 · ${a.latest}까지</small>` : `<small>${mode === "owner" ? "오늘 밤 예보" : "아직 없음"}</small>`}`, `tag ${a ? "lit" : ""}`, () => { ownerArea = o.area; location.hash = "#owner"; });
+        if (mode === "owner" && o.area !== ownerArea && !a?.ok) continue;
+        pin(o.ll, `<b>${o.label}</b><small>${a?.ok ? `골목 확정 · ${a.latest}까지` : a ? `약속 ${a.n}/${Qn()}곳` : mode === "owner" ? "오늘 밤 예보" : "아직 없음"}</small>`, `tag ${a?.ok ? "lit" : ""}`, () => { if (APP === "citizen") return fly({ center: o.ll, zoom: 14.2, pitch: 58 }); ownerArea = o.area; if (APP) { drawOwner(); flyOwner(); } else location.hash = "#owner"; });
       }
     }
   }
@@ -488,7 +521,7 @@ async function main() {
   drawSeongsu(); setInterval(() => { if (!document.hidden) drawSeongsu(); }, 120000);
   setInterval(() => { if (!document.hidden && (mode === "late" || mode === "night")) refreshWish(); }, 5000);
   setInterval(() => { if (!document.hidden && (mode === "late" || mode === "owner" || mode === "biz")) refreshOpens(); }, 4000);
-  refreshWish(); refreshOpens(); loadOwnerData().then(() => { if (mode === "owner") drawOwner(); });
+  refreshWish(); refreshOpens(); loadOwnerData().then(() => { drawLate(); if (mode === "owner") drawOwner(); });
   drawOwner();
 
   // 글이 넘어가면 장면이 바뀐다

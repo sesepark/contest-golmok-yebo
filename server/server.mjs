@@ -4,8 +4,9 @@
 //   - GET  /api/history?area=   한 장소의 기록 (최근 36시간)
 //   - GET  /api/wish            "여기 열어줘" 집계
 //   - POST /api/wish            {id} 한 표 추가
-//   - GET  /api/open            오늘 "한 시간 더 열기"를 누른 가게 (사장님 → 시민 지도)
-//   - POST /api/open            {area, until} 또는 {cancel: key}
+//   - GET  /api/open            오늘 "같이 열기"를 약속한 가게, 골목별 정족수(Q곳)와 시민 "갈게요" 수
+//   - POST /api/open            {area, until, fill?} 또는 {cancel: key}. {area, until, fill: 내 key} 는 시연용 이웃 가게로 정족수를 채운다(demo 표시, 취소하면 함께 지워짐)
+//   - POST /api/go              {area} 시민·관객 "갈게요" 한 명
 //   - GET  /api/events          오늘 시작하는 서울 문화행사(OA-15486)와 끝나는 시각(추정)
 //   - POST /api/survey          골목 불빛 조사 결과 저장
 //   - GET  /api/survey          저장된 조사 요약
@@ -97,16 +98,19 @@ const OWNER_AREAS = { "성수카페거리": [127.0534, 37.5426], "건대입구�
 const UNTIL = ["23:00", "24:00", "01:00", "02:00"];
 
 // 오늘 늦게까지 여는 가게. 날짜가 바뀌면 새 파일로 시작한다.
-let opens = { date: "", list: [] };
+let opens = { date: "", list: [], go: {} };
+const Q = 5; // 골목 정족수: 이만큼 약속하면 골목 전체 연장이 확정된다
 const openFile = () => path.join(DATA, `open-${kst().slice(0, 10).replace(/-/g, "")}.json`);
 function todayOpens() {
   const d = kst().slice(0, 10);
-  if (opens.date !== d) { opens = { date: d, list: [] }; try { opens.list = JSON.parse(fs.readFileSync(openFile(), "utf8")).list || []; } catch {} }
+  if (opens.date !== d) { opens = { date: d, list: [], go: {} }; try { const j = JSON.parse(fs.readFileSync(openFile(), "utf8")); opens.list = j.list || []; opens.go = j.go || {}; } catch {} }
   return opens;
 }
 const openView = () => { const o = todayOpens(); const byArea = {};
-  for (const x of o.list) { const a = (byArea[x.area] ||= { n: 0, latest: "" }); a.n++; if (UNTIL.indexOf(x.until) > UNTIL.indexOf(a.latest)) a.latest = x.until; }
-  return { date: o.date, total: o.list.length, byArea, recent: o.list.slice(-8).reverse().map(({ area, until, at }) => ({ area, until, at })) }; };
+  for (const x of o.list) { const a = (byArea[x.area] ||= { n: 0, demo: 0, latest: "" }); a.n++; if (x.demo) a.demo++; if (UNTIL.indexOf(x.until) > UNTIL.indexOf(a.latest)) a.latest = x.until; }
+  for (const a of Object.values(byArea)) a.ok = a.n >= Q;
+  const real = o.list.filter((x) => !x.demo);
+  return { date: o.date, Q, total: o.list.length, real: real.length, byArea, go: o.go, goTotal: Object.values(o.go).reduce((a, b) => a + b, 0), recent: real.slice(-8).reverse().map(({ area, until, at }) => ({ area, until, at })) }; };
 
 // 오늘 시작하는 문화행사. PRO_TIME 이 자유 글이라 끝나는 시각은 추정한다.
 let events = { at: 0, list: [] };
@@ -191,6 +195,14 @@ http.createServer(async (req, res) => {
       wish[id] = (wish[id] || 0) + 1; wishDirty = true;
       return send(res, 200, { id, count: wish[id], total: Object.values(wish).reduce((a, b) => a + b, 0) });
     }
+    if (u.pathname === "/api/go" && req.method === "POST") {
+      if (!allowed("g" + ip, 20, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
+      const b = await body(req, 2000), o = todayOpens();
+      if (!OWNER_AREAS[b.area]) return send(res, 400, { error: "bad area" });
+      o.go[b.area] = (o.go[b.area] || 0) + 1;
+      fs.writeFile(openFile(), JSON.stringify(o), () => {});
+      return send(res, 200, openView());
+    }
     if (u.pathname === "/api/open" && req.method === "GET") return send(res, 200, openView());
     if (u.pathname === "/api/open" && req.method === "POST") {
       if (!allowed("o" + ip, 12, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
@@ -199,8 +211,9 @@ http.createServer(async (req, res) => {
       else {
         if (!OWNER_AREAS[b.area] || !UNTIL.includes(b.until)) return send(res, 400, { error: "bad area or time" });
         if (o.list.length >= 2000) return send(res, 429, { error: "full" });
-        var key = Math.random().toString(36).slice(2, 10);
-        o.list.push({ key, area: b.area, until: b.until, at: kst().slice(11, 16) });
+        var key = b.fill ? String(b.fill).slice(0, 12) : Math.random().toString(36).slice(2, 10), at = kst().slice(11, 16);
+        if (!b.fill) o.list.push({ key, area: b.area, until: b.until, at });
+        else { const have = o.list.filter((x) => x.area === b.area).length; for (let i = have; i < Q; i++) o.list.push({ key, area: b.area, until: b.until, at, demo: 1 }); }
       }
       fs.writeFile(openFile(), JSON.stringify(o), () => {});
       return send(res, 200, { key, ...openView() });
