@@ -780,7 +780,7 @@ async function main() {
     if (m === "night") { setPlaying(!calm); fly({ center: [126.99, 37.548], zoom: overviewZoom(), pitch: 50, bearing: -10 }); drawPins(); return; }
     setPlaying(false); h = 23;
     if (m === "owner") { flyOwner(); drawOwner(); }
-    if (m === "late") fly(APP ? { center: [innerWidth < 960 ? 127.015 : 126.99, 37.552], zoom: overviewZoom() + 0.15, pitch: 35, bearing: 0 } : { center: [127.0, 37.55], zoom: overviewZoom() + 0.35, pitch: 42, bearing: -6 });
+    if (m === "late") fly(APP ? { center: [innerWidth < 960 ? 127.045 : 126.99, 37.548], zoom: overviewZoom() + 0.15, pitch: 35, bearing: 0 } : { center: [127.0, 37.55], zoom: overviewZoom() + 0.35, pitch: 42, bearing: -6 });
     if (m === "hood") fly({ center: [127.0545, 37.5425], zoom: phone() ? 14.3 : 14.8, pitch: 40, bearing: -8 });
     drawChips(); drawPins();
   }

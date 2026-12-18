@@ -70,6 +70,7 @@ export function runIntro(dataPromise, target) {
         if (p.r < 0.16) lit += (1 - lit) * back;
         const a = (0.35 + 0.65 * p.s) * fadeIn * lit;
         if (a > 0.02) { ctx.fillStyle = `rgba(255,170,70,${a})`; ctx.beginPath(); ctx.arc(x, y, (1.8 + 5 * p.s) * dpr, 0, 6.283); ctx.fill(); }
+        if (back > 0 && p.r < 0.16) { ctx.fillStyle = `rgba(255,190,90,${0.35 * back * fadeIn})`; ctx.beginPath(); ctx.arc(x, y, (5 + 9 * p.s) * dpr, 0, 6.283); ctx.fill(); }
       }
       ctx.globalCompositeOperation = "source-over";
       // 색 설명: 글자 칩에서 실제 점까지 화살표
