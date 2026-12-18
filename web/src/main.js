@@ -5,14 +5,22 @@ import { MapboxOverlay } from "@deck.gl/mapbox";
 import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { seongsuHTML, nightWindow, api, getJSON } from "./seongsu.js";
 import { initGlass } from "./glass.js";
+import { runIntro } from "./intro.js";
 
 // 집계 구간: 00~06, 06~11, 11~14, 14~17, 17~21, 21~24
 const HOURS = [6, 5, 3, 3, 4, 3];
 const MID = [3, 8.5, 12.5, 15.5, 19, 22.5];
 const BAND_LABEL = ["00~06시", "06~11시", "11~14시", "14~17시", "17~21시", "21~24시"];
 const EVE = 4, NIGHT = 5;
-const T0 = 17, T1 = 30; // 17시 → 다음 날 06시
-const LOOP_SECONDS = 28;
+const T0 = 6, T1 = 30, START = 18; // 아침 6시 → 다음 날 6시, 처음엔 저녁 6시부터
+const LOOP_SECONDS = 48;
+// 사장님이 고르는 골목: 서버의 장소 이름, 화면 이름, 상권 id
+const OWNERS = [
+  { area: "성수카페거리", label: "성수 카페거리", sub: "대회장 앞", id: "3110131", ll: [127.0534, 37.5426] },
+  { area: "건대입구역", label: "건대입구", sub: "달빛야장 1기", id: "3120053", ll: [127.0701, 37.5403] },
+  { area: "잠실새내역", label: "잠실새내", sub: "예선 1단계", id: "3120225", ll: [127.0826, 37.5105] },
+];
+const UNTIL = ["23:00", "24:00", "01:00", "02:00"];
 const SEONGSU = "3110131"; // 성수동카페거리
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const phone = () => innerWidth <= 1040;
@@ -36,7 +44,11 @@ function rateAt(perHour, h) {
   return perHour[0];
 }
 const bandOf = (h) => { h %= 24; return h < 6 ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 17 ? 3 : h < 21 ? 4 : 5; };
-const wordOf = (h) => { const x = h % 24; return x >= 17 && x < 21 ? "저녁" : x >= 21 ? "밤" : x < 3 ? "심야" : "새벽"; };
+const wordOf = (h) => { const x = h % 24; return x < 3 ? "심야" : x < 6 ? "새벽" : x < 11 ? "아침" : x < 17 ? "낮" : x < 21 ? "저녁" : "밤"; };
+/** 낮의 정도 0~1: 지도 색과 글자색이 따라 바뀐다 */
+const dayOf = (h) => { const x = h % 24, k = x < 5.5 ? 0 : x < 7.5 ? (x - 5.5) / 2 : x < 16.5 ? 1 : x < 19 ? 1 - (x - 16.5) / 2.5 : 0; return k * k * (3 - 2 * k); };
+const hexRGB = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const p = hexRGB(a), q = hexRGB(b); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * t)).join(",")})`; };
 
 async function load() {
   const [districts, geo, summary, moon, trend] = await Promise.all(
@@ -61,7 +73,11 @@ async function load() {
 function captionFor(h, S) {
   const sr = S.salesShare.map((v, i) => v / HOURS[i]), fr = S.flowShare.map((v, i) => v / HOURS[i]);
   const keepS = Math.round((sr[NIGHT] / sr[EVE]) * 100), keepF = Math.round((fr[NIGHT] / fr[EVE]) * 100), dawnS = Math.round((sr[0] / sr[EVE]) * 100);
-  if (h < 20.2) return `저녁 7시, 서울의 가게가 <em>가장 밝은</em> 시간입니다.<small>기둥은 가게 매출, 푸른 빛은 거리의 사람</small>`;
+  const x = h % 24;
+  if (x >= 6 && x < 11) return `아침. 거리가 깨어나고 가게가 문을 엽니다.<small>기둥은 가게 매출, 푸른 빛은 거리의 사람</small>`;
+  if (x >= 11 && x < 14) return `점심. 서울 가게 매출이 <em>가장 높은</em> 시간입니다.<small>기둥은 가게 매출, 푸른 빛은 거리의 사람</small>`;
+  if (x >= 14 && x < 17) return `오후 4시. 골목예보가 사장님께 <em class="p">오늘 밤 예보</em>를 보냅니다.`;
+  if (h < 20.2) return `저녁 7시. 거리도 가게도 <em>붐비는</em> 시간입니다.<small>기둥은 가게 매출, 푸른 빛은 거리의 사람</small>`;
   if (h < 21.6) return `밤 9시. <em>가게 불</em>이 꺼지기 시작합니다.`;
   if (h < 24) return `사람은 저녁의 <em class="p">${keepF}%</em>가 남았는데, 매출은 <em>${keepS}%</em>만 남았습니다.<small><em class="g">붉은 고리</em>가 서울 밤의 빈칸입니다</small>`;
   if (h % 24 < 3) return `자정. 불이 남은 곳은 <em>홍대, 강남, 건대, 이태원</em> 몇 곳뿐입니다.`;
@@ -142,6 +158,20 @@ function buildStory(D) {
     <ol class="rank reveal">${moonLi}</ol>
     <p class="fine">잠자는 밤 매출: 저녁(17~21시) 외식 매출이 밤 유동인구만큼, 서울 중간 수준 비율로 이어졌을 때의 매출에서 실제 밤(21~24시) 외식 매출을 뺀 값입니다. 2025년 한 해 추정이며, 야장 구역과 상권 경계는 정확히 같지 않습니다.</p>`;
 
+  $("bizBody").innerHTML = `
+    <div class="bizgrid">
+      <article class="bizcard glass light reveal"><span class="who">사장님</span><b>무료</b><p>오늘 밤 예보와 '한 시간 더 열기'. 상인회 단위로 한꺼번에 가입합니다.</p><small>유료 월 9,900원: 7일 예보, 재료 발주량과 아르바이트 시간 추천</small></article>
+      <article class="bizcard glass light reveal" style="--d:60ms"><span class="who">구청 · 서울시</span><b>운영 화면 연 3,000만 원</b><p>달빛야장 후보 고르기, 운영한 날의 효과 측정(저녁 대비 카드 결제), 청결·안전 인력을 몇 시에 둘지.</p></article>
+      <article class="bizcard glass light reveal" style="--d:120ms"><span class="who">구단 · 공연장 · 카드사</span><b>제휴</b><p>퇴장 안내 화면과 앱에 '늦게 여는 골목' 지도를 싣고, 연장한 가게에 쿠폰을 붙입니다.</p><small>구단 시즌 라이선스 1,000만 원, 카드사 건당 수수료</small></article>
+    </div>
+    <h4 class="sub">PoC 일정</h4>
+    <ol class="steps reveal">
+      <li><b>2027년 2월</b><span>달빛야장 2기 공모에 맞춰 후보 지도와 근거를 서울시·자치구에 제공</span></li>
+      <li><b>2027년 4월</b><span>잠실새내 먹자골목 30곳에서 4주. 프로야구 개막에 맞춰 경기 종료 예보부터</span></li>
+      <li><b>2027년 하반기</b><span>달빛야장 2기 상권에 운영 화면. 효과는 실시간 카드 결제로 매주 확인</span></li>
+    </ol>
+    <p class="fine">요금과 일정은 예선 기획안의 가정입니다(2028년 매출 약 5,566만 원).</p>`;
+
   $("proofBody").innerHTML = `
     <table class="src reveal">
       <tr><th>자료</th><th>출처</th><th>여기서 쓴 곳</th></tr>
@@ -149,6 +179,7 @@ function buildStory(D) {
       <tr><td>상권별 시간대 유동인구</td><td>길단위인구-상권(OA-15568)</td><td>거리의 사람, 빈칸 계산</td></tr>
       <tr><td>상권 경계 ${S.districts.toLocaleString()}곳</td><td>영역-상권(OA-15560)</td><td>지도</td></tr>
       <tr><td>실시간 인구·카드 결제</td><td>실시간 도시데이터(OA-21285): KT 인구, 신한카드 결제</td><td>오늘 밤 성수, 사장님 예보. 5분마다 직접 기록</td></tr>
+      <tr><td>오늘의 공연·행사</td><td>문화행사 정보(OA-15486)</td><td>사장님 예보의 '근처 행사가 끝나는 시각'. 행사 시간은 글로 적혀 있어 끝나는 시각은 추정</td></tr>
       <tr><td>가게 열림·닫힘</td><td>골목 불빛 조사(직접 걸으며 기록)</td><td>영업시간은 공공데이터에 없어 직접 셉니다</td></tr>
       <tr><td>달빛야장 시범 결과</td><td>서울시 보도자료 2026-12-15</td><td>1기 6곳, 매출 최대 32% 증가</td></tr>
     </table>
@@ -162,7 +193,9 @@ function buildStory(D) {
 }
 
 async function main() {
-  const D = await load();
+  const loading = load();
+  const intro = runIntro(loading, document.getElementById("moon"));
+  const D = await loading;
   buildStory(D);
   const stage = $("stage");
   const map = new maplibregl.Map({
@@ -170,24 +203,37 @@ async function main() {
     center: [126.99, 37.548], zoom: 10.4, pitch: 50, bearing: -10, minZoom: 9, maxZoom: 16.5, maxPitch: 70,
     attributionControl: false, scrollZoom: false, cooperativeGestures: phone(), maxBounds: [[126.4, 37.2], [127.6, 37.9]],
   });
+  const paints = []; let dayNow = -1;
   map.on("style.load", () => {
+    const P = (id, prop, night, day) => paints.push({ id, prop, night, day });
     for (const l of map.getStyle().layers) {
       try {
-        if (l.type === "background") map.setPaintProperty(l.id, "background-color", "#0b1e55");
-        else if (l.type === "fill" && /water/.test(l.id)) map.setPaintProperty(l.id, "fill-color", "#071338");
+        const major = /motorway|trunk|primary|rail/.test(l.id);
+        if (l.type === "background") P(l.id, "background-color", "#0b1e55", "#eef2f8");
+        else if (l.type === "fill" && /water/.test(l.id)) P(l.id, "fill-color", "#071338", "#c3d5f2");
         else if (l.type === "fill" && /building/.test(l.id)) map.setLayoutProperty(l.id, "visibility", "none");
-        else if (l.type === "fill") { map.setPaintProperty(l.id, "fill-color", "#0d2362"); map.setPaintProperty(l.id, "fill-opacity", 0.5); }
-        else if (l.type === "line") { map.setPaintProperty(l.id, "line-color", /water/.test(l.id) ? "#071338" : "#3a57ad"); map.setPaintProperty(l.id, "line-opacity", /motorway|trunk|primary|rail/.test(l.id) ? 0.26 : 0.1); }
-        else if (l.type === "symbol") { map.setPaintProperty(l.id, "text-color", "#b7c7f6"); map.setPaintProperty(l.id, "text-halo-color", "#0b1e55"); map.setPaintProperty(l.id, "text-opacity", l.id.includes("place") ? 0.6 : 0.2); }
+        else if (l.type === "fill") { P(l.id, "fill-color", "#0d2362", "#e2e8f1"); P(l.id, "fill-opacity", 0.5, 0.7); }
+        else if (l.type === "line") { P(l.id, "line-color", /water/.test(l.id) ? "#071338" : "#3a57ad", /water/.test(l.id) ? "#c3d5f2" : "#ffffff"); P(l.id, "line-opacity", major ? 0.26 : 0.1, major ? 1 : 0.75); }
+        else if (l.type === "symbol") { P(l.id, "text-color", "#b7c7f6", "#4c5a74"); P(l.id, "text-halo-color", "#0b1e55", "#ffffff"); P(l.id, "text-opacity", l.id.includes("place") ? 0.6 : 0.2, l.id.includes("place") ? 0.85 : 0.5); }
       } catch {}
     }
+    dayNow = -1; paintDay(dayOf(h));
   });
+  function paintDay(k) {
+    const q = Math.round(k * 20) / 20;
+    if (q === dayNow) return; dayNow = q;
+    for (const p of paints) { try { map.setPaintProperty(p.id, p.prop, typeof p.day === "number" ? p.night + (p.day - p.night) * q : mix(p.night, p.day, q)); } catch {} }
+    stage.style.background = mix("#0c245e", "#eef2f8", q);
+    stage.style.setProperty("--dk", q); stage.classList.toggle("day", q > 0.5);
+  }
   const overlay = new MapboxOverlay({ interleaved: false, layers: [] });
   map.addControl(overlay);
   const additive = { depthWriteEnabled: false, blendColorOperation: "add", blendColorSrcFactor: "src-alpha", blendColorDstFactor: "one", blendAlphaSrcFactor: "one", blendAlphaDstFactor: "one" };
 
-  let h = T0, playing = !calm, mode = "night", selected = null, last = performance.now(), frameNo = 0;
+  let h = START, playing = !calm, mode = "night", selected = null, last = performance.now(), frameNo = 0;
   let torch = null, torchUntil = 0, hands = false, flying = false, wish = {}, wishTotal = 0, pulseAt = {}, opened = new Set();
+  let opens = { total: 0, byArea: {}, recent: [] }, events = [], ownerArea = OWNERS[0].area, until = "24:00", tween = null;
+  const myKeys = (() => { try { return JSON.parse(sessionStorage.getItem("gy-open") || "{}"); } catch { return {}; } })();
   const ptr = { x: 0.5, y: 0.5 };
   const feats = D.geo.features.filter((f) => D.byId.has(f.properties.id));
   const overviewZoom = () => clamp(Math.log2(stage.clientWidth / 760) + 10.75, 9.4, 11.4);
@@ -207,32 +253,37 @@ async function main() {
     const nightK = h < 21 ? 0 : h < 21.8 ? (h - 21) / 0.8 : h < 24 ? 1 : Math.max(0.35, 1 - (h - 24) / 2);
     const z = map.getZoom(), far = clamp(1 - (z - 11.6) / 1.6, 0, 1), elev = clamp(Math.pow(2, 11.4 - z), 0.1, 1);
     const tk = torch ? `${torch.lng.toFixed(4)},${torch.lat.toFixed(4)}` : "";
-    const wished = mode === "wish" || mode === "night" ? D.districts.filter((d) => wish[d.id]) : [];
+    const wished = mode === "late" || mode === "night" ? D.districts.filter((d) => wish[d.id]) : [];
+    const day = dayOf(h) > 0.5, blend = day ? { depthWriteEnabled: false } : additive;
+    const openDs = OWNERS.filter((o) => opens.byArea[o.area]).map((o) => ({ ...o, n: opens.byArea[o.area].n }));
     overlay.setProps({ layers: [
-      new ScatterplotLayer({ id: "spill", data: D.districts, parameters: additive, getPosition: (d) => [d.lon, d.lat],
-        getRadius: (d) => 140 + 1100 * Math.sqrt(d.srMax / D.maxSr), getFillColor: (d) => [255, 160, 60, 72 * far * Math.pow(litOf(d), 1.5)],
+      new ScatterplotLayer({ id: day ? "spill-d" : "spill", data: D.districts, parameters: blend, getPosition: (d) => [d.lon, d.lat],
+        getRadius: (d) => 140 + 1100 * Math.sqrt(d.srMax / D.maxSr), getFillColor: (d) => day ? [242, 145, 10, 34 * far * Math.pow(litOf(d), 1.5)] : [255, 160, 60, 72 * far * Math.pow(litOf(d), 1.5)],
         radiusUnits: "meters", radiusMaxPixels: 46, updateTriggers: { getFillColor: [h, tk, far] } }),
-      new ScatterplotLayer({ id: "people", data: D.districts, parameters: additive, getPosition: (d) => [d.lon, d.lat],
-        getRadius: (d) => 90 + 900 * Math.sqrt(rateAt(d.fr, h) / D.maxFr), getFillColor: (d) => [120, 165, 255, (14 + 66 * nightBlue) * far * (rateAt(d.fr, h) / d.frMax)],
+      new ScatterplotLayer({ id: day ? "people-d" : "people", data: D.districts, parameters: blend, getPosition: (d) => [d.lon, d.lat],
+        getRadius: (d) => 90 + 900 * Math.sqrt(rateAt(d.fr, h) / D.maxFr), getFillColor: (d) => day ? [40, 85, 243, 34 * far * (rateAt(d.fr, h) / d.frMax)] : [120, 165, 255, (14 + 66 * nightBlue) * far * (rateAt(d.fr, h) / d.frMax)],
         radiusUnits: "meters", radiusMaxPixels: 40, updateTriggers: { getRadius: h, getFillColor: [h, far] } }),
       new GeoJsonLayer({ id: "sales", data: feats, extruded: true, pickable: true, material: { ambient: 0.5, diffuse: 0.55, shininess: 4, specularColor: [60, 40, 20] },
         getElevation: (f) => { const d = D.byId.get(f.properties.id); return (25 + 1500 * Math.sqrt(Math.min(1, d.dens / D.maxDens)) * litOf(d)) * elev; },
         getFillColor: (f) => { const d = D.byId.get(f.properties.id); const lit = Math.min(1, litOf(d));
           if (selected === d.id) return [255, 255, 255, 240];
-          if (opened.has(d.id)) return [255, 214, 120, 250];
-          return [255, 128 + 52 * lit, 28 + 50 * lit * lit, 16 + 214 * lit * lit]; },
-        updateTriggers: { getElevation: [h, tk, elev], getFillColor: [h, tk, selected, opened.size] },
+          if (opened.has(d.id)) return [255, 214, 120, 250 * (0.75 + 0.25 * pulse)];
+          return day ? [245, 140 + 40 * lit, 30 + 30 * lit, 10 + 120 * lit * lit] : [255, 128 + 52 * lit, 28 + 50 * lit * lit, 16 + 214 * lit * lit]; },
+        updateTriggers: { getElevation: [h, tk, elev], getFillColor: [h, tk, selected, opened.size, opened.size ? now : 0, day] },
         onClick: ({ object }) => object && select(object.properties.id) }),
-      new ScatterplotLayer({ id: "gap", data: nightK > 0 && mode !== "wish" ? D.gaps : [], parameters: additive, stroked: true, filled: true, getPosition: (d) => [d.lon, d.lat],
+      new ScatterplotLayer({ id: "gap", data: nightK > 0 && mode !== "late" && mode !== "owner" ? D.gaps : [], parameters: additive, stroked: true, filled: true, getPosition: (d) => [d.lon, d.lat],
         getRadius: (d) => (240 + 520 * Math.sqrt(d.sleepFood / D.gaps[0].sleepFood)) * (0.75 + 0.5 * pulse),
         getFillColor: [255, 70, 100, 30 * nightK], getLineColor: [255, 107, 125, 255 * nightK * (1 - 0.6 * pulse)],
         lineWidthUnits: "pixels", getLineWidth: 2, radiusUnits: "meters", radiusMaxPixels: 54, pickable: true,
         updateTriggers: { getRadius: now, getFillColor: nightK, getLineColor: now }, onClick: ({ object }) => object && select(object.id) }),
       new ScatterplotLayer({ id: "wish", data: wished, parameters: additive, stroked: true, filled: true, getPosition: (d) => [d.lon, d.lat],
         getRadius: (d) => { const fresh = clamp(1 - (now - (pulseAt[d.id] || 0)) / 1600, 0, 1); return (160 + 130 * Math.sqrt(wish[d.id])) * (1 + 1.6 * fresh); },
-        getFillColor: [200, 220, 255, mode === "wish" ? 120 : 50], getLineColor: [255, 255, 255, mode === "wish" ? 230 : 90],
+        getFillColor: [200, 220, 255, mode === "late" ? 120 : 50], getLineColor: [255, 255, 255, mode === "late" ? 230 : 90],
         lineWidthUnits: "pixels", getLineWidth: 2, radiusUnits: "meters", radiusMinPixels: 5, radiusMaxPixels: 60,
         updateTriggers: { getRadius: now, getFillColor: mode, getLineColor: mode } }),
+      new ScatterplotLayer({ id: "open", data: mode === "late" || mode === "owner" || mode === "biz" ? openDs : [], parameters: additive, stroked: true, filled: true, getPosition: (o) => o.ll,
+        getRadius: (o) => (260 + 120 * Math.sqrt(o.n)) * (1 + 0.35 * pulse), getFillColor: [255, 190, 90, 70], getLineColor: [255, 214, 140, 255 * (1 - 0.5 * pulse)],
+        lineWidthUnits: "pixels", getLineWidth: 2.5, radiusUnits: "meters", radiusMinPixels: 10, radiusMaxPixels: 80, updateTriggers: { getRadius: now, getLineColor: now } }),
     ] });
   }
 
@@ -248,11 +299,12 @@ async function main() {
     $("barPeople").style.width = `${Math.min(100, p * 100)}%`; $("barSales").style.width = `${Math.min(100, s * 100)}%`;
     const c = captionFor(h, D.summary);
     if ($("caption").dataset.c !== c) { $("caption").dataset.c = c; $("caption").innerHTML = c; }
-    // 달의 자리: 호 위를 17시→06시로 지난다
+    // 해와 달의 자리: 호 위를 아침 6시→다음 날 6시로 지난다
+    const dk = dayOf(h); paintDay(dk);
     const t = (h - T0) / (T1 - T0), sky = $("sky"), arcTop = phone() ? 10 : 16, arcH = phone() ? 54 : 84;
     const yv = (1 - t) * (1 - t) * 28 + 2 * (1 - t) * t * -18 + t * t * 28;
     $("moon").style.left = `${4 + 92 * t}%`; $("moon").style.top = `${arcTop + (yv / 30) * arcH}px`;
-    sky.style.setProperty("--night", clamp((h - 18) / 3, 0, 1).toFixed(2));
+    sky.style.setProperty("--night", clamp((h - 18) / 3, 0, 1).toFixed(2)); sky.style.setProperty("--day", dk.toFixed(2));
     $("scrub").value = h;
   }
 
@@ -272,15 +324,30 @@ async function main() {
   function fly(opts) { flying = true; hands = false; map.flyTo({ duration: calm ? 0 : 1700, ...opts }); map.once("moveend", () => { flying = false; }); }
   function goTo(id) { const d = D.byId.get(id); fly({ center: [d.lon, d.lat], zoom: 13.8, pitch: 58 }); select(id); }
 
-  // 여기 열어줘
-  async function refreshWish() { try { const j = await getJSON(`${api()}/api/wish`, 5000); const now = performance.now(); for (const k in j.wish) if (j.wish[k] !== wish[k]) pulseAt[k] = now; wish = j.wish; wishTotal = j.total; drawWish(); } catch { drawWish(true); } }
-  function drawWish(offline) {
+  // 여기 열어줘 · 오늘 늦게까지 여는 골목
+  async function refreshWish() { try { const j = await getJSON(`${api()}/api/wish`, 5000); const now = performance.now(); for (const k in j.wish) if (j.wish[k] !== wish[k]) pulseAt[k] = now; wish = j.wish; wishTotal = j.total; drawLate(); } catch { drawLate(true); } }
+  async function refreshOpens() {
+    try { setOpens(await getJSON(`${api()}/api/open`, 5000)); } catch {}
+  }
+  function setOpens(j) {
+    opens = j; opened = new Set(OWNERS.filter((o) => opens.byArea[o.area]).map((o) => o.id));
+    drawLate(); if (mode === "late" || mode === "owner" || mode === "biz") drawPins();
+  }
+  function drawLate(offline) {
+    const el = $("lateBody"); if (!el) return;
     const top = Object.entries(wish).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(([k]) => D.byId.has(k));
-    $("wishBody").innerHTML = `
-      <div class="wishbox reveal is-visible"><div class="total" id="wishTotal">${wishTotal.toLocaleString()}<small>명이 열어 달라고 했어요</small></div>
-      <p>${offline ? "지금은 집계 서버에 닿지 않습니다. 표는 다시 연결되면 반영됩니다." : "왼쪽 밤 지도에서 골목을 누른 뒤 <b>여기 열어줘</b>를 눌러 보세요. 모두가 같은 지도를 봅니다."}</p></div>
-      ${top.length ? `<h4 class="sub">지금 가장 많이 불린 골목</h4><ol class="rank">${top.map(([k, v], i) => { const d = D.byId.get(k); return `<li data-id="${k}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${v}<small>표</small></span></li>`; }).join("")}</ol>` : ""}`;
-    $("wishBody").querySelectorAll("li").forEach((el) => { el.onclick = () => goTo(el.dataset.id); });
+    el.innerHTML = `
+      <div class="latebox glass light">
+        <div class="lt-head"><b>${(opens.total || 0).toLocaleString()}</b><span>오늘 한 시간 더 열기로 한 가게</span></div>
+        <ul class="openlist">${OWNERS.map((o) => { const a = opens.byArea[o.area]; return `<li data-area="${o.area}" class="${a ? "on" : ""}"><span class="dot"></span><b>${o.label}</b><small>${a ? `가게 ${a.n}곳 · ${a.latest}까지` : "아직 없음"}</small></li>`; }).join("")}</ul>
+        ${opens.recent?.length ? `<p class="fine">방금: ${opens.recent.slice(0, 3).map((r) => `${r.at} ${OWNERS.find((o) => o.area === r.area)?.label} ${r.until}까지`).join(" · ")}</p>` : ""}
+      </div>
+      <div class="wishbox glass light"><div class="total">${wishTotal.toLocaleString()}<small>표 · 여기 열어줘</small></div>
+        <p>${offline ? "지금은 집계 서버에 닿지 않습니다. 다시 연결되면 반영됩니다." : "지도에서 골목을 누르고 <b>여기 열어줘</b>를 누르면 표가 쌓입니다. 모두가 같은 지도를 봅니다."}</p></div>
+      ${top.length ? `<h4 class="sub">가장 많이 불린 골목</h4><ol class="rank">${top.map(([k, v], i) => { const d = D.byId.get(k); return `<li data-id="${k}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${v}<small>표</small></span></li>`; }).join("")}</ol>` : ""}
+      <div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="골목예보 QR 코드" width="112" height="112" /><div><b>휴대폰으로 직접 눌러 보세요</b><p>휴대폰에서 사장님 예보의 '한 시간 더 열기'를 누르면, 이 화면의 지도에도 바로 켜집니다.</p></div></div>`;
+    el.querySelectorAll("li[data-id]").forEach((li) => { li.onclick = () => goTo(li.dataset.id); });
+    el.querySelectorAll("li[data-area]").forEach((li) => { li.onclick = () => { const o = OWNERS.find((x) => x.area === li.dataset.area); fly({ center: o.ll, zoom: 14.2, pitch: 58 }); }; });
   }
   async function vote(id, btn) {
     btn.disabled = true;
@@ -288,63 +355,111 @@ async function main() {
       const r = await fetch(`${api()}/api/wish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }), signal: AbortSignal.timeout(6000) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
       wish[id] = j.count; wishTotal = j.total; pulseAt[id] = performance.now();
-      btn.textContent = `고마워요 · ${j.count}표`; btn.classList.add("pop"); drawWish();
+      btn.textContent = `고마워요 · ${j.count}표`; btn.classList.add("pop"); drawLate();
     } catch (e) { btn.textContent = "지금은 보낼 수 없어요"; }
     setTimeout(() => { btn.disabled = false; }, 1500);
   }
 
   // 사장님 예보
-  async function drawOwner() {
-    const d = D.byId.get(SEONGSU);
-    let fc = [], src = "";
-    try { const j = await getJSON(`${api()}/api/live`, 5000); fc = (j.areas.find((a) => a.area === "성수카페거리") || {}).fcst || []; src = "서울시 실시간 도시데이터 예보"; }
-    catch { try { const j = await getJSON(`${import.meta.env.BASE_URL}data/night-snapshot.json`); fc = j.fcst["성수카페거리"] || []; src = "저장해 둔 서울시 예보"; } catch {} }
-    const at = (hr) => fc.find((f) => +f.t.slice(11, 13) === hr);
-    const f22 = at(22) || fc[Math.min(4, fc.length - 1)], mx = Math.max(1, ...fc.map((f) => f.max));
-    const head = f22 ? `오늘 밤 ${+f22.t.slice(11, 13)}시, 성수 카페거리에 <span class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</span>이 남습니다` : `오늘 밤에도 성수 카페거리에는 사람이 남습니다`;
-    const isOpen = opened.has(SEONGSU);
+  let live = null;
+  async function loadOwnerData() {
+    try { live = await getJSON(`${api()}/api/live`, 5000); live.src = "서울시 실시간 도시데이터 예보"; }
+    catch { try { const j = await getJSON(`${import.meta.env.BASE_URL}data/night-snapshot.json`); live = { areas: Object.entries(j.fcst || {}).map(([area, fcst]) => ({ area, fcst })), src: "저장해 둔 서울시 예보" }; } catch { live = { areas: [] }; } }
+    try { events = (await getJSON(`${api()}/api/events`, 8000)).events || []; } catch { events = []; }
+  }
+  function drawOwner() {
+    const o = OWNERS.find((x) => x.area === ownerArea), d = D.byId.get(o.id);
+    const rec = (live?.areas || []).find((a) => a.area === o.area) || {}, fc = rec.fcst || [];
+    const hr = (f) => +f.t.slice(11, 13);
+    const f22 = fc.find((f) => hr(f) === 22) || fc.find((f) => hr(f) >= 21 || hr(f) < 3), mx = Math.max(1, ...fc.map((f) => f.max));
+    const eve = Math.max(0, ...fc.filter((f) => hr(f) >= 17 && hr(f) <= 20).map((f) => f.max), hr({ t: rec.pTime || "0000-00-00 00" }) >= 17 && hr({ t: rec.pTime || "0000-00-00 00" }) <= 20 ? rec.pMax || 0 : 0);
+    const keep = f22 && eve ? f22.max / eve : null, night = d.sShare[NIGHT], avg = D.summary.salesShare[NIGHT];
+    const worth = keep != null ? keep >= 0.5 && night < avg : night < avg;
+    const head = f22 ? `오늘 밤 ${hr(f22)}시, ${o.label}에 <span class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</span>이 남습니다` : `오늘 밤에도 ${o.label}에는 사람이 남습니다`;
+    const ev = events.filter((e) => e.area === o.area && e.end).sort((a, b) => a.km - b.km).slice(0, 2);
+    const key = myKeys[o.area], done = !!key;
     $("ownerBody").innerHTML = `
       <div class="phone reveal is-visible"><div class="screen">
-        <div class="status"><span>오후 4:00</span><span>성수동 카페거리 사장님</span></div>
-        <div class="noti ${isOpen ? "done" : ""}">
+        <div class="status"><span>오후 4:00</span><span>${o.label} 사장님</span></div>
+        <div class="seg">${OWNERS.map((x) => `<button type="button" data-area="${x.area}" class="${x.area === o.area ? "on" : ""}">${x.label}<small>${x.sub}</small></button>`).join("")}</div>
+        <div class="noti glass light ${done ? "done" : ""}">
           <div class="from"><span class="lamp"></span>골목예보 · 오늘 밤 예보</div>
-          <h5>${isOpen ? "오늘 한 시간 더 엽니다" : head}</h5>
-          <p>${isOpen ? "시민 지도에 '오늘 늦게까지 여는 골목'으로 불이 켜졌습니다. 내일 아침에 어젯밤 결과를 알려 드릴게요." : `이 골목 가게들은 저녁에 하루 매출의 ${pct(d.sShare[EVE])}를 올리지만 밤 9시 이후에는 <b class="c-gap">${pct(d.sShare[NIGHT], 1)}</b>뿐입니다. 사람은 남는데 불이 먼저 꺼지는 시간입니다.`}</p>
-          ${fc.length ? `<div class="bars">${fc.slice(0, 9).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${+f.t.slice(11, 13)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
-          <button class="btn" id="ownerOpen">${isOpen ? "취소하기" : "오늘 한 시간 더 열기"}</button>
+          <h5>${done ? `오늘 ${key.until}까지 엽니다` : head}</h5>
+          ${done ? `<p>시민 지도의 '오늘 늦게까지 여는 골목'에 ${o.label}이 켜졌습니다. 내일 아침에 어젯밤 결제가 저녁보다 얼마나 남았는지 알려 드릴게요.</p>`
+            : `<p>${keep != null ? `밤 10시에도 저녁 사람의 <b class="c-people">${Math.round(keep * 100)}%</b>가 남습니다. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐입니다(서울 평균 ${pct(avg, 1)}).</p>
+          <p class="verdict ${worth ? "go" : ""}">${worth ? "오늘은 한 시간 더 열어 볼 만한 밤입니다" : "오늘은 평소대로 닫아도 되는 밤입니다"}</p>`}
+          ${fc.length ? `<div class="bars">${fc.slice(0, 10).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${hr(f)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
+          <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없습니다</span>`}</div>
+          ${done ? `<div class="row"><a class="btn" href="#late">시민 지도에서 보기</a><button class="btn secondary" type="button" id="ownerCancel">취소</button></div>`
+            : `<div class="untl"><span>오늘 마감</span>${UNTIL.map((u) => `<button type="button" data-u="${u}" class="${u === until ? "on" : ""}">${u}</button>`).join("")}</div>
+          <button class="btn" type="button" id="ownerOpen">오늘 한 시간 더 열기</button>`}
         </div>
-        <p class="fine">${src ? `${src} 기준. ` : ""}시연 화면입니다. 실제 서비스에서는 상인회 단위로 알림이 갑니다.</p>
+        <p class="fine">${live?.src ? `${live.src}, 문화행사 정보 기준. ` : ""}시연 화면입니다. 실제로는 상인회 단위로 알림이 갑니다.</p>
       </div></div>`;
-    $("ownerOpen").onclick = () => { opened.has(SEONGSU) ? opened.delete(SEONGSU) : opened.add(SEONGSU); drawOwner(); };
+    const B = $("ownerBody");
+    B.querySelectorAll(".seg button").forEach((b) => { b.onclick = () => { ownerArea = b.dataset.area; drawOwner(); flyOwner(); }; });
+    B.querySelectorAll(".untl button").forEach((b) => { b.onclick = () => { until = b.dataset.u; drawOwner(); }; });
+    if ($("ownerOpen")) $("ownerOpen").onclick = (e) => openShop(o, e.currentTarget);
+    if ($("ownerCancel")) $("ownerCancel").onclick = async () => {
+      try { const r = await fetch(`${api()}/api/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cancel: key.key }), signal: AbortSignal.timeout(6000) }); setOpens(await r.json()); } catch {}
+      delete myKeys[o.area]; saveKeys(); drawOwner(); tweenTo(16, 1.2);
+    };
   }
+  const saveKeys = () => { try { sessionStorage.setItem("gy-open", JSON.stringify(myKeys)); } catch {} };
+  async function openShop(o, btn) {
+    btn.disabled = true; btn.textContent = "보내는 중…";
+    try {
+      const r = await fetch(`${api()}/api/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ area: o.area, until }), signal: AbortSignal.timeout(6000) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      myKeys[o.area] = { key: j.key, until }; saveKeys(); setOpens(j); drawOwner();
+      // 오후 4시 → 밤 11시 반: 그 골목에만 불이 남는다
+      tweenTo(23.5, 2.6);
+    } catch (e) { btn.disabled = false; btn.textContent = "지금은 보낼 수 없어요. 다시 눌러 주세요"; }
+  }
+  function tweenTo(to, sec) { tween = { from: h, to, t0: performance.now(), ms: calm ? 1 : sec * 1000 }; setPlaying(false); }
+  function flyOwner() { const o = OWNERS.find((x) => x.area === ownerArea); fly({ center: o.ll, zoom: phone() ? 13.6 : 14.4, pitch: 60, bearing: -20 }); drawPins(); }
 
   // 장면
   const pins = [];
+  function drawPins() {
+    pins.splice(0).forEach((p) => p.remove());
+    const pin = (ll, html, cls, onclick) => { const el = document.createElement("div"); el.className = `pin ${cls}`; el.innerHTML = html; if (onclick) el.onclick = onclick; pins.push(new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map)); };
+    if (mode === "pick") {
+      D.gaps.slice(0, 10).forEach((d, i) => pin([d.lon, d.lat], i + 1, "", () => goTo(d.id)));
+      D.moon.sites.forEach((s) => { const d = D.byId.get(s.district); pin([d.lon, d.lat], "☾", "moonpin", () => goTo(d.id)); });
+    }
+    if (mode === "late" || mode === "owner" || mode === "biz") {
+      for (const o of OWNERS) {
+        const a = opens.byArea[o.area];
+        if (mode === "owner" && o.area !== ownerArea && !a) continue;
+        pin(o.ll, `<b>${o.label}</b>${a ? `<small>가게 ${a.n}곳 · ${a.latest}까지</small>` : `<small>${mode === "owner" ? "오늘 밤 예보" : "아직 없음"}</small>`}`, `tag ${a ? "lit" : ""}`, () => { ownerArea = o.area; location.hash = "#owner"; });
+      }
+    }
+  }
   function setMode(m) {
     if (m === mode && m !== "night") return;
-    mode = m; stage.dataset.mode = m; pins.splice(0).forEach((p) => p.remove());
+    mode = m; stage.dataset.mode = m; tween = null;
     if (m !== "pick") select(null);
-    if (m === "night") { setPlaying(!calm); fly({ center: [126.99, 37.548], zoom: overviewZoom(), pitch: 50, bearing: -10 }); return; }
+    if (m === "night") { pins.splice(0).forEach((p) => p.remove()); setPlaying(!calm); fly({ center: [126.99, 37.548], zoom: overviewZoom(), pitch: 50, bearing: -10 }); return; }
     setPlaying(false); h = 22.5;
     if (m === "seongsu") fly({ center: [127.056, 37.5435], zoom: phone() ? 13 : 13.9, pitch: 58, bearing: 18 });
-    if (m === "owner") { fly({ center: [127.0555, 37.5425], zoom: phone() ? 13.6 : 14.6, pitch: 60, bearing: -20 }); drawOwner(); }
-    if (m === "wish") { fly({ center: [126.99, 37.548], zoom: overviewZoom() + 0.2, pitch: 42, bearing: 0 }); refreshWish(); }
-    if (m === "pick") {
-      fly({ center: [126.99, 37.555], zoom: overviewZoom(), pitch: 40, bearing: 0 });
-      const pin = (d, label, cls) => { const el = document.createElement("div"); el.className = `pin ${cls}`; el.textContent = label; el.onclick = () => goTo(d.id); pins.push(new maplibregl.Marker({ element: el }).setLngLat([d.lon, d.lat]).addTo(map)); };
-      D.gaps.slice(0, 10).forEach((d, i) => pin(d, i + 1, ""));
-      D.moon.sites.forEach((s) => pin(D.byId.get(s.district), "☾", "moonpin"));
-    }
+    if (m === "owner") { h = 16; flyOwner(); loadOwnerData().then(drawOwner); drawOwner(); }
+    if (m === "late") { h = 23; fly({ center: [127.068, 37.527], zoom: phone() ? 11.9 : 12.6, pitch: 48, bearing: -8 }); refreshWish(); refreshOpens(); }
+    if (m === "biz") { h = 22.5; fly({ center: [127.03, 37.535], zoom: overviewZoom() + 0.6, pitch: 44, bearing: 0 }); }
+    if (m === "pick") fly({ center: [126.99, 37.555], zoom: overviewZoom(), pitch: 40, bearing: 0 });
+    drawPins();
   }
   document.querySelectorAll("#pickBody li").forEach((el) => { el.onclick = () => goTo(el.dataset.id); });
 
   // 오늘 밤 성수
   const title = nightWindow().title;
-  $("seongsuTitle").textContent = title; $("navSeongsu").textContent = title; $("heroSeongsu").textContent = `${title} 보기`;
+  $("seongsuTitle").textContent = title; $("navSeongsu").textContent = title;
   const drawSeongsu = () => seongsuHTML().then((html) => { $("seongsuBody").innerHTML = html; });
   drawSeongsu(); setInterval(() => { if (!document.hidden) drawSeongsu(); }, 120000);
-  setInterval(() => { if (!document.hidden && (mode === "wish" || mode === "night")) refreshWish(); }, 5000);
-  refreshWish();
+  setInterval(() => { if (!document.hidden && (mode === "late" || mode === "night")) refreshWish(); }, 5000);
+  setInterval(() => { if (!document.hidden && (mode === "late" || mode === "owner" || mode === "biz")) refreshOpens(); }, 4000);
+  refreshWish(); refreshOpens(); loadOwnerData().then(() => { if (mode === "owner") drawOwner(); });
+  drawOwner();
 
   // 글이 넘어가면 장면이 바뀐다
   const chapters = [...document.querySelectorAll(".chapter")];
@@ -358,6 +473,44 @@ async function main() {
   const rev = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add("is-visible"); e.target.querySelectorAll("[data-to]").forEach(countUp); rev.unobserve(e.target); } }, { threshold: 0.2 });
   const watch = () => document.querySelectorAll(".reveal:not(.is-visible)").forEach((el) => rev.observe(el));
   watch();
+
+  // 한 골목: 나노 바나나 그림을 나눈 레이어. 스크롤에 따라 가게 불이 띠마다 꺼지고, 사람 레이어는 깊이가 달라 따로 움직인다
+  const alleyEl = $("alley"), lightsEl = $("alleyLights"), alleyView = $("alleyView");
+  let bands = [];
+  fetch(`${import.meta.env.BASE_URL}art/layers.json`).then((r) => r.json()).then((L) => {
+    bands = L.bands.map((b) => { const im = new Image(); im.src = `${import.meta.env.BASE_URL}art/${b.src}`; im.alt = ""; Object.assign(im.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }); lightsEl.appendChild(im); return { ...b, el: im }; });
+    alleyAt(0);
+  }).catch(() => {});
+  let alleyK = -1;
+  function alleyAt(k) {
+    if (Math.abs(k - alleyK) < 0.002) return; alleyK = k;
+    let on = 2;
+    for (const b of bands) { const t0 = 0.12 + 0.68 * b.off, o = 1 - clamp((k - t0) / 0.07, 0, 1); b.el.style.opacity = o.toFixed(3); if (o > 0.5) on++; }
+    const mins = Math.round((20 + 3 * k) * 6) * 10, hh = Math.floor(mins / 60) % 24;
+    $("alleyTime").textContent = `${String(hh).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+    setRoll($("alleyWord"), hh >= 21 ? "밤" : "저녁");
+    const cap = k < 0.2 ? "저녁 8시. 골목의 가게마다 불이 켜져 있습니다." : k < 0.75 ? `밤 ${hh > 12 ? hh - 12 : hh}시. 셔터가 하나씩 내려갑니다.` : "밤 11시. 사람은 그대로인데 불 켜진 가게는 두 곳뿐입니다.";
+    if ($("alleyCap").textContent !== cap) $("alleyCap").textContent = cap;
+    alleyView.style.setProperty("--k", k.toFixed(3));
+    alleyView.style.setProperty("--on", ((on - 2) / Math.max(1, bands.length)).toFixed(3));
+  }
+  const alleyProgress = () => { const r = alleyEl.getBoundingClientRect(), vh = innerHeight; return clamp((vh * 0.3 - r.top) / Math.max(1, r.height - vh * 0.9), 0, 1); };
+  addEventListener("scroll", () => { const r = alleyEl.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) alleyAt(alleyProgress()); }, { passive: true });
+  alleyView.addEventListener("pointermove", (e) => { const r = alleyView.getBoundingClientRect(); alleyView.style.setProperty("--px", ((e.clientX - r.left) / r.width - 0.5).toFixed(3)); alleyView.style.setProperty("--py", ((e.clientY - r.top) / r.height - 0.5).toFixed(3)); });
+  alleyView.addEventListener("pointerleave", () => { alleyView.style.setProperty("--px", 0); alleyView.style.setProperty("--py", 0); });
+
+  // 스크롤로 시간을 돌리는 장(data-scrub="시작,끝")
+  const scrubbers = [...document.querySelectorAll("[data-scrub]")];
+  addEventListener("scroll", () => {
+    if (mode !== "night") return;
+    for (const c of scrubbers) {
+      const r = c.getBoundingClientRect(), vh = innerHeight;
+      if (r.top < vh * 0.55 && r.bottom > vh * 0.45) {
+        const [a, b] = c.dataset.scrub.split(",").map(Number), k = c === alleyEl ? alleyProgress() : clamp((vh * 0.55 - r.top) / Math.max(1, r.height - vh * 0.35), 0, 1);
+        h = a + (b - a) * k; setPlaying(false); return;
+      }
+    }
+  }, { passive: true });
 
   // 달 끌기
   const sky = $("sky");
@@ -386,7 +539,8 @@ async function main() {
 
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; frameNo++;
-    if (playing) { h += (dt * (T1 - T0)) / LOOP_SECONDS; if (h > T1) h = T0; }
+    if (tween) { const k = clamp((now - tween.t0) / tween.ms, 0, 1), e = 1 - Math.pow(1 - k, 3); h = tween.from + (tween.to - tween.from) * e; if (k >= 1) tween = null; }
+    else if (playing) { h += (dt * (T1 - T0)) / LOOP_SECONDS; if (h > T1) h = T0; }
     if (torch && now > torchUntil) { torch = null; stage.classList.remove("lit"); }
     if (mode === "night" && !hands && !flying && !calm && !phone()) {
       const b = -10 + (ptr.x - 0.5) * 16 + Math.sin(now / 9000) * 3, p = 50 - (ptr.y - 0.5) * 9;
@@ -398,7 +552,8 @@ async function main() {
   }
   initGlass();
   map.on("load", () => { map.jumpTo({ zoom: overviewZoom() }); stage.dataset.mode = "night"; requestAnimationFrame(frame); });
+  intro.then(() => { stage.classList.add("arrived"); });
   addEventListener("resize", () => { map.resize(); });
-  window.__gy = { map, D, set: (v) => { h = v; setPlaying(false); }, select, setMode, watch };
+  window.__gy = { map, D, set: (v) => { h = v; setPlaying(false); }, select, setMode, watch, get h() { return h; } };
 }
 main();

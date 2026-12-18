@@ -4,6 +4,9 @@
 //   - GET  /api/history?area=   한 장소의 기록 (최근 36시간)
 //   - GET  /api/wish            "여기 열어줘" 집계
 //   - POST /api/wish            {id} 한 표 추가
+//   - GET  /api/open            오늘 "한 시간 더 열기"를 누른 가게 (사장님 → 시민 지도)
+//   - POST /api/open            {area, until} 또는 {cancel: key}
+//   - GET  /api/events          오늘 시작하는 서울 문화행사(OA-15486)와 끝나는 시각(추정)
 //   - POST /api/survey          골목 불빛 조사 결과 저장
 //   - GET  /api/survey          저장된 조사 요약
 // 서울시 API는 HTTP(8088)만 제공하므로 브라우저가 직접 부를 수 없어 서버가 대신 부른다.
@@ -16,7 +19,7 @@ const PORT = +(process.env.PORT || 8790);
 const DATA = process.env.DATA_DIR || path.join(import.meta.dirname, "data");
 const EVERY_MS = 5 * 60 * 1000;
 const AREAS = (process.env.AREAS ||
-  "성수카페거리,뚝섬역,서울숲공원,건대입구역,홍대 관광특구,강남역,명동 관광특구,이태원 관광특구,잠실 관광특구,광화문·덕수궁,왕십리역,연남동,가로수길,사당역,창동 신경제 중심지,북촌한옥마을,신촌·이대역,용리단길,압구정로데오거리,익선동"
+  "성수카페거리,잠실새내역,뚝섬역,서울숲공원,건대입구역,홍대 관광특구,강남역,명동 관광특구,이태원 관광특구,잠실 관광특구,광화문·덕수궁,왕십리역,연남동,가로수길,사당역,창동 신경제 중심지,북촌한옥마을,신촌·이대역,용리단길,압구정로데오거리,익선동"
 ).split(",").map((s) => s.trim()).filter(Boolean);
 
 fs.mkdirSync(DATA, { recursive: true });
@@ -89,6 +92,53 @@ for (const f of fs.readdirSync(DATA).filter((f) => /^live-\d{8}\.jsonl$/.test(f)
   }
 }
 
+// 사장님이 고르는 골목과 그 중심 좌표 (행사 거리를 잰다)
+const OWNER_AREAS = { "성수카페거리": [127.0534, 37.5426], "건대입구역": [127.0701, 37.5403], "잠실새내역": [127.0863, 37.5115] };
+const UNTIL = ["23:00", "24:00", "01:00", "02:00"];
+
+// 오늘 늦게까지 여는 가게. 날짜가 바뀌면 새 파일로 시작한다.
+let opens = { date: "", list: [] };
+const openFile = () => path.join(DATA, `open-${kst().slice(0, 10).replace(/-/g, "")}.json`);
+function todayOpens() {
+  const d = kst().slice(0, 10);
+  if (opens.date !== d) { opens = { date: d, list: [] }; try { opens.list = JSON.parse(fs.readFileSync(openFile(), "utf8")).list || []; } catch {} }
+  return opens;
+}
+const openView = () => { const o = todayOpens(); const byArea = {};
+  for (const x of o.list) { const a = (byArea[x.area] ||= { n: 0, latest: "" }); a.n++; if (UNTIL.indexOf(x.until) > UNTIL.indexOf(a.latest)) a.latest = x.until; }
+  return { date: o.date, total: o.list.length, byArea, recent: o.list.slice(-8).reverse().map(({ area, until, at }) => ({ area, until, at })) }; };
+
+// 오늘 시작하는 문화행사. PRO_TIME 이 자유 글이라 끝나는 시각은 추정한다.
+let events = { at: 0, list: [] };
+function endOf(t) {
+  t = String(t || "");
+  const md = kst().slice(5, 10).split("-").map(Number), today = new RegExp(`(^|\\D)0?${md[0]}\\s*[./월]\\s*0?${md[1]}(\\D|$)`);
+  const wd = "일월화수목금토"[new Date(Date.now() + 9 * 3600 * 1000).getUTCDay()], parts = t.split(/[\/\n,]/);
+  const seg = parts.find((x) => today.test(x)) || parts.find((x) => x.includes(wd) && /\d:\d\d/.test(x)) || t;
+  const ranges = [...seg.matchAll(/(\d{1,2}):(\d{2})\s*[~∼-]\s*(\d{1,2}):(\d{2})/g)];
+  if (ranges.length) { const r = ranges[ranges.length - 1]; return { end: `${r[3].padStart(2, "0")}:${r[4]}`, guess: false }; }
+  const one = seg.match(/(\d{1,2}):(\d{2})/);
+  if (one) { const hh = (+one[1] + 2) % 24; return { end: `${String(hh).padStart(2, "0")}:${one[2]}`, guess: true }; }
+  return null;
+}
+async function refreshEvents() {
+  if (!KEY || Date.now() - events.at < 3600_000) return;
+  try {
+    const d = kst().slice(0, 10);
+    const r = await fetch(`http://openapi.seoul.go.kr:8088/${KEY}/json/culturalEventInfo/1/500/%20/%20/${d}`, { signal: AbortSignal.timeout(20000) });
+    const rows = ((await r.json()).culturalEventInfo || {}).row || [];
+    const list = [];
+    for (const e of rows) {
+      const lat = +e.LAT, lon = +e.LOT; if (!lat || !lon) continue;
+      let best = null;
+      for (const [area, [x, y]] of Object.entries(OWNER_AREAS)) { const km = Math.hypot((lon - x) * 88.2, (lat - y) * 111); if (km <= 2.5 && (!best || km < best.km)) best = { area, km }; }
+      if (!best) continue;
+      list.push({ area: best.area, km: +best.km.toFixed(1), title: String(e.TITLE).slice(0, 60), place: String(e.PLACE).slice(0, 40), kind: e.CODENAME, time: String(e.PRO_TIME || "").slice(0, 80), ...(endOf(e.PRO_TIME) || {}) });
+    }
+    events = { at: Date.now(), date: d, total: rows.length, list };
+  } catch (e) { console.log(kst(), "events", e.message); }
+}
+
 // "여기 열어줘"
 const wishFile = path.join(DATA, "wish.json");
 let wish = {};
@@ -141,6 +191,21 @@ http.createServer(async (req, res) => {
       wish[id] = (wish[id] || 0) + 1; wishDirty = true;
       return send(res, 200, { id, count: wish[id], total: Object.values(wish).reduce((a, b) => a + b, 0) });
     }
+    if (u.pathname === "/api/open" && req.method === "GET") return send(res, 200, openView());
+    if (u.pathname === "/api/open" && req.method === "POST") {
+      if (!allowed("o" + ip, 12, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
+      const b = await body(req, 2000), o = todayOpens();
+      if (b.cancel) { o.list = o.list.filter((x) => x.key !== String(b.cancel)); }
+      else {
+        if (!OWNER_AREAS[b.area] || !UNTIL.includes(b.until)) return send(res, 400, { error: "bad area or time" });
+        if (o.list.length >= 2000) return send(res, 429, { error: "full" });
+        var key = Math.random().toString(36).slice(2, 10);
+        o.list.push({ key, area: b.area, until: b.until, at: kst().slice(11, 16) });
+      }
+      fs.writeFile(openFile(), JSON.stringify(o), () => {});
+      return send(res, 200, { key, ...openView() });
+    }
+    if (u.pathname === "/api/events") { await refreshEvents(); return send(res, 200, { date: events.date, total: events.total, events: events.list }); }
     if (u.pathname === "/api/survey" && req.method === "POST") {
       if (!allowed("s" + ip, 20, 3600000)) return send(res, 429, { error: "too many" });
       const b = await body(req);
@@ -169,3 +234,4 @@ http.createServer(async (req, res) => {
 
 poll();
 setInterval(poll, EVERY_MS);
+refreshEvents();

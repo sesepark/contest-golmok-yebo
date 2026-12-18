@@ -11,18 +11,32 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
     <script src="./config.js"></script>
-    <script type="module" crossorigin src="./assets/index-09iUFxnH.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DCpjYUCq.css">
+    <script type="module" crossorigin src="./assets/index-SiXq22Ao.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-7ar3lEZ8.css">
   </head>
   <body>
+    <div class="intro" id="intro" hidden>
+      <canvas id="introCity" aria-hidden="true"></canvas>
+      <div class="intro-in">
+        <p class="intro-eyebrow">2026 서울 야간경제 활성화 해커톤 · 주제 01 골목 연결</p>
+        <div class="intro-clock"><span id="introClock">20:00</span></div>
+        <h1 class="intro-title" aria-label="골목예보"><span>골</span><span>목</span><span>예</span><span>보</span></h1>
+        <p class="intro-line"><span>사람은 아직 거리에 있는데,</span> <span><b>가게 불</b>이 먼저 꺼집니다.</span></p>
+        <p class="intro-team">팀 <b>한시간더</b></p>
+      </div>
+      <button class="intro-skip glass" id="introSkip" type="button">들어가기</button>
+    </div>
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
     <header class="top glass light" id="top" data-bend="30">
       <a class="logo" href="#hero"><span class="lamp"></span>골목예보</a>
       <nav class="nav" id="nav">
-        <a href="#gap">빈칸</a>
+        <a href="#alley">한 골목</a>
+        <a href="#gap">밤의 빈칸</a>
         <a href="#seongsu" id="navSeongsu">오늘 밤 성수</a>
-        <a href="#pick">2기 후보</a>
         <a href="#owner">사장님 예보</a>
-        <a href="#wish">여기 열어줘</a>
+        <a href="#late">늦게 여는 골목</a>
+        <a href="#pick">달빛야장 2기</a>
+        <a href="#biz">사업화</a>
         <a href="#proof">근거</a>
       </nav>
       <a class="btn small" href="./survey.html">골목 조사하기</a>
@@ -37,7 +51,7 @@
           <div class="sky" id="sky">
             <svg class="arc" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="M4,28 Q50,-18 96,28" /></svg>
             <button class="moon" id="moon" aria-label="달을 끌어 시간을 바꾸기"><span></span></button>
-            <div class="skyticks glass" data-bend="34"><span>17시</span><span>21시</span><span>24시</span><span>03시</span><span>06시</span></div>
+            <div class="skyticks glass" data-bend="34"><span>06시</span><span>12시</span><span>18시</span><span>21시</span><span>24시</span><span>06시</span></div>
           </div>
           <div class="clock" aria-live="off">
             <div class="time" id="clockTime">17:00</div>
@@ -53,27 +67,42 @@
             <button id="zoomIn" class="glass" aria-label="확대">＋</button>
             <button id="zoomOut" class="glass" aria-label="축소">－</button>
           </div>
-          <input id="scrub" class="sr" type="range" min="17" max="30" step="0.1" value="17" aria-label="시각" />
+          <input id="scrub" class="sr" type="range" min="6" max="30" step="0.1" value="17" aria-label="시각" />
           <aside class="card glass light" id="card" data-flat="1" hidden></aside>
         </section>
       </div>
 
       <div class="story">
         <section class="chapter hero" id="hero" data-mode="night">
-          <p class="eyebrow">Seoul night gap forecast</p>
+          <p class="eyebrow">골목예보 · Night gap forecast</p>
           <h1>밤 9시,<br />가게 불은<br />사람보다 <em>먼저</em> 꺼집니다</h1>
-          <p class="lead">골목예보는 서울 상권 <b id="nDistricts">1,577</b>곳에서 사람은 남아 있는데 매출이 사라지는 <b>밤의 빈칸</b>을 찾아, 다음 달빛야장을 어디에 열지 예보합니다.</p>
+          <p class="lead">골목예보는 오늘 밤 골목에 사람이 얼마나 남을지 <b>오후 4시</b>에 사장님께 알려 드립니다. 사장님이 <b>한 시간 더</b> 열기로 하면 그 가게가 시민 지도에 켜집니다. 어디서 시작할지는 서울 상권 <b id="nDistricts">1,577</b>곳의 5년 치 매출과 유동인구로 찾은 <b>밤의 빈칸</b>이 알려 줍니다.</p>
           <div class="actions">
-            <a class="btn" href="#gap">빈칸이 뭔가요</a>
-            <a class="btn secondary" href="#seongsu" id="heroSeongsu">오늘 밤 성수 보기</a>
+            <a class="btn" href="#owner">사장님 예보 눌러 보기</a>
+            <a class="btn secondary glass light" href="#gap">밤의 빈칸 보기</a>
           </div>
-          <p class="tip"><span class="tipmoon"></span><span>지도 위의 <b>달을 끌면</b> 시간이 돌아갑니다. 밤 지도를 짚으면 그 골목의 저녁 불빛이 다시 켜집니다.</span></p>
+          <p class="tip glass light"><span class="tipmoon"></span><span>지도 위의 <b>해와 달을 끌면</b> 하루가 흘러갑니다. 밤 지도를 짚으면 그 골목의 저녁 불빛이 다시 켜집니다.</span></p>
         </section>
 
-        <section class="chapter" id="gap" data-mode="night">
+        <section class="chapter alleych" id="alley" data-mode="night" data-scrub="20,23">
+          <div class="alley-pin">
+            <p class="eyebrow">One alley, 8 pm → 11 pm</p>
+            <figure class="alley glass light" id="alleyFig">
+              <div class="alley-view" id="alleyView">
+                <img class="plate" src="./art/plate.webp" alt="" />
+                <div class="lights" id="alleyLights"></div>
+                <img class="people" src="./art/people.webp" alt="" />
+                <div class="alley-clock glass"><b id="alleyTime">20:00</b><span id="alleyWord">저녁</span></div>
+              </div>
+              <figcaption><b id="alleyCap">저녁 8시. 골목의 가게마다 불이 켜져 있습니다.</b><small>스크롤을 내리면 시간이 갑니다. 그림은 Google Gemini(Nano Banana)로 만든 장면을 레이어로 나눈 것입니다.</small></figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section class="chapter" id="gap" data-mode="night" data-scrub="21,24">
           <p class="eyebrow">The gap</p>
           <h2>사람은 <span class="c-people" id="hKeepF">94%</span> 남고,<br />매출은 <span class="c-sales" id="hKeepS">39%</span> 남습니다</h2>
-          <p class="lead">저녁(17~21시)의 시간당 수준을 100으로 놓으면, 밤 9시부터 자정까지 서울 상권의 거리에는 사람이 거의 그대로인데 가게 매출은 절반 아래로 떨어집니다. 이 차이가 큰 골목을 <b>빈칸</b>이라고 부릅니다.</p>
+          <p class="lead">저녁(17~21시) 한 시간의 양을 100으로 놓겠습니다. 밤 9시부터 자정까지 서울 상권의 거리에는 사람이 거의 그대로 남는데, 가게 매출은 절반 아래로 떨어집니다. 이 차이가 큰 골목을 <b>밤의 빈칸</b>이라고 부릅니다. 스크롤을 내리면 왼쪽 지도의 시계도 밤으로 갑니다.</p>
           <div class="stats" id="stats"></div>
           <div class="panel reveal" id="trend"></div>
         </section>
@@ -81,29 +110,36 @@
         <section class="chapter" id="seongsu" data-mode="seongsu">
           <p class="eyebrow">Live in Seongsu</p>
           <h2 id="seongsuTitle">오늘 밤 성수</h2>
-          <p class="lead">대회가 열리는 성수에서 벌어지는 일입니다. 저녁(17~20시) 평균을 100으로 놓고 <b class="c-people">거리의 사람</b>과 <b class="c-sales">카드 결제</b>가 밤에 얼마나 남는지 5분마다 기록합니다. 점선은 서울시의 인구 예보입니다.</p>
+          <p class="lead">대회장이 있는 성수의 오늘 밤입니다. 서울시 실시간 도시데이터를 5분마다 받아 <b class="c-people">거리의 사람</b>과 <b class="c-sales">카드 결제</b>가 저녁(17~20시) 평균에 비해 얼마나 남는지 기록합니다. 점선은 서울시의 인구 예보입니다.</p>
           <div id="seongsuBody"><div class="panel">기록을 불러오는 중…</div></div>
-        </section>
-
-        <section class="chapter" id="pick" data-mode="pick">
-          <p class="eyebrow">Next moonlight markets</p>
-          <h2>다음 달빛야장은<br />빈칸에 열 차례입니다</h2>
-          <p class="lead" id="pickLead"></p>
-          <div id="pickBody"></div>
         </section>
 
         <section class="chapter" id="owner" data-mode="owner">
           <p class="eyebrow">For shop owners</p>
-          <h2>사장님께는<br />오늘 밤 예보가 갑니다</h2>
-          <p class="lead">빈칸 골목의 사장님은 오후 4시에 알림 하나를 받습니다. 오늘 밤 몇 시에 사람이 얼마나 남는지, 우리 골목은 몇 시에 불이 꺼지는지. 판단은 사장님이 합니다.</p>
+          <h2>오후 4시,<br />사장님께 오늘 밤<br />예보가 갑니다</h2>
+          <p class="lead">오늘 밤 몇 시에 사람이 얼마나 남는지, 근처 공연과 행사는 몇 시에 끝나는지 알려 드립니다. 사장님이 마감 시각을 골라 누르면 그 골목이 아래 <b>시민 지도</b>에 바로 켜집니다. 직접 눌러 보세요.</p>
           <div id="ownerBody"></div>
         </section>
 
-        <section class="chapter" id="wish" data-mode="wish">
+        <section class="chapter" id="late" data-mode="late">
           <p class="eyebrow">For citizens</p>
-          <h2>여기 열어줘</h2>
-          <p class="lead">밤에 문 닫힌 골목 앞에서 돌아선 적이 있다면 지도에서 그 골목을 누르고 한 표를 남겨 주세요. 모인 표는 사장님 예보와 달빛야장 후보 선정에 함께 쓰입니다.</p>
-          <div id="wishBody"></div>
+          <h2>오늘 늦게까지<br />여는 골목</h2>
+          <p class="lead">사장님이 누른 골목이 이 지도에 켜집니다. 공연이나 경기가 끝나고 나온 사람은 이 지도를 보고 문 연 골목으로 갑니다. 문 닫힌 골목 앞에서 돌아선 적이 있다면, 지도에서 그 골목을 눌러 <b>여기 열어줘</b>를 남겨 주세요. 모인 표는 다음 날 그 골목 사장님 예보에 함께 실립니다.</p>
+          <div id="lateBody"></div>
+        </section>
+
+        <section class="chapter" id="pick" data-mode="pick">
+          <p class="eyebrow">Next moonlight markets</p>
+          <h2>달빛야장 2기는<br />밤의 빈칸에서</h2>
+          <p class="lead" id="pickLead"></p>
+          <div id="pickBody"></div>
+        </section>
+
+        <section class="chapter" id="biz" data-mode="biz">
+          <p class="eyebrow">Business</p>
+          <h2>누가 쓰고,<br />누가 비용을 내나</h2>
+          <p class="lead">사장님은 무료로 씁니다. 비용은 골목의 밤을 키워야 하는 쪽이 냅니다.</p>
+          <div class="biz" id="bizBody"></div>
         </section>
 
         <section class="chapter" id="proof" data-mode="night">
@@ -115,7 +151,8 @@
         <footer class="foot">
           <div class="logo"><span class="lamp"></span>골목예보</div>
           <p>팀 한시간더 · 2026 서울 야간경제 활성화 해커톤 · 주제 01 골목 연결</p>
-          <p class="src">자료: 서울 열린데이터광장 상권분석서비스 추정매출(OA-15572)·길단위인구(OA-15568)·영역(OA-15560) 2021~2025년, 실시간 도시데이터(OA-21285). 2026-12-18 수집. 지도 © OpenFreeMap © OpenMapTiles © OpenStreetMap 기여자</p>
+          <p class="src">코드: github.com/sesepark/contest-golmok-yebo</p>
+          <p class="src">자료: 서울 열린데이터광장 상권분석서비스 추정매출(OA-15572)·길단위인구(OA-15568)·영역(OA-15560) 2021~2025년, 실시간 도시데이터(OA-21285). 2026-12-18 수집. 문화행사 정보(OA-15486) 매시간 수집. 지도 © OpenFreeMap © OpenMapTiles © OpenStreetMap 기여자</p>
         </footer>
       </div>
     </main>

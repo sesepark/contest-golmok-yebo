@@ -6,3 +6,4 @@ dist/
 .venv/
 data-build/raw/
 live-log/
+art-raw/
