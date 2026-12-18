@@ -47,6 +47,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // ?app=owner · ?app=citizen: 이야기 없이 휴대폰 앱 한 화면만 보여 준다
 // ?mock=1: 발표·소개용 예시 화면. 서버에 아무것도 보내지 않고, 이 탭 안에서만 골목·예약·쿠폰이 움직인다
 const MOCK = new URLSearchParams(location.search).get("mock") === "1";
+const MS = localStorage; // 예시 화면 상태: 사장님 탭과 손님 탭이 같이 본다
+if (MOCK && new URLSearchParams(location.search).get("reset") === "1") { MS.removeItem("gy-mock"); MS.removeItem("gy-resv-mock"); }
 // 토스 미니앱(앱인토스) 빌드: npm run build:toss. 시민 앱으로 바로 열고, 소개 페이지와 시연용 버튼은 뺀다
 const TOSS = import.meta.env.VITE_TOSS === "1";
 const APP = (() => { const a = new URLSearchParams(location.search).get("app"); return a === "owner" || a === "citizen" ? a : TOSS ? "citizen" : null; })();
@@ -54,8 +56,9 @@ const phone = () => innerWidth <= 1040 || !!APP;
 if (APP) {
   document.documentElement.classList.add("app", `app-${APP}`);
   const bar = document.getElementById("appbar"); bar.hidden = false;
-  bar.querySelectorAll("[data-app]").forEach((a) => { a.classList.toggle("on", a.dataset.app === APP); if (MOCK) a.href += "&mock=1"; });
-  if (MOCK) bar.insertAdjacentHTML("beforeend", `<span class="mockpill">예시 화면</span>`);
+  // 실제 앱처럼: 사장님 앱과 손님 앱은 서로 넘어가지 않는다(전환 탭·소개 링크 없음)
+  bar.querySelector(".apptabs")?.remove(); bar.querySelector(".appabout")?.remove();
+  const lg = bar.querySelector(".logo"); lg.removeAttribute("href"); lg.insertAdjacentHTML("beforeend", `<small class="appkind">${APP === "owner" ? "사장님" : ""}</small>`);
   document.title = APP === "owner" ? "골목예보 · 사장님 앱" : "골목예보 · 시민 앱";
   const ch = document.getElementById(APP === "owner" ? "owner" : "late");
   ch.classList.add("app-on");
@@ -295,7 +298,7 @@ async function main() {
   let h = START, playing = !calm, mode = "night", selected = null, last = performance.now(), frameNo = 0;
   let torch = null, torchUntil = 0, hands = false, flying = false, wish = {}, wishTotal = 0, pulseAt = {}, opened = new Set();
   let OM = null, ind = "CS100001", ownerOk = false, ownerSig = "", opens = { Q: 5, total: 0, byArea: {}, go: {}, recent: [] }, events = [], ownerArea = OWNERS[0].area, until = "24:00", tween = null;
-  const myKeys = MOCK ? (JSON.parse(sessionStorage.getItem("gy-mock") || "{}").keys || {}) : (() => { try { return JSON.parse(sessionStorage.getItem("gy-open") || "{}"); } catch { return {}; } })();
+  const myKeys = MOCK ? (JSON.parse(MS.getItem("gy-mock") || "{}").keys || {}) : (() => { try { return JSON.parse(sessionStorage.getItem("gy-open") || "{}"); } catch { return {}; } })();
   const ptr = { x: 0.5, y: 0.5 };
   const feats = D.geo.features.filter((f) => D.byId.has(f.properties.id));
   const overviewZoom = () => clamp(Math.log2(stage.clientWidth / 760) + 10.75, 9.4, 11.4);
@@ -389,11 +392,11 @@ async function main() {
   // 여기 열어줘 · 오늘 늦게까지 여는 골목
   async function refreshWish() { try { const j = await getJSON(`${api()}/api/wish`, 5000); const now = performance.now(); for (const k in j.wish) if (j.wish[k] !== wish[k]) pulseAt[k] = now; wish = j.wish; wishTotal = j.total; drawLate(); } catch { drawLate(true); } }
   // 예시 화면용 가짜 집계(서버와 같은 모양으로 돌려준다)
-  const mk = MOCK && JSON.parse(sessionStorage.getItem("gy-mock") || "null") || { list: { "건대입구역": [5, "24:00"], "성수카페거리": [3, "24:00"], "잠실새내역": [5, "01:00"] }, go: { "건대입구역": 23, "성수카페거리": 12, "잠실새내역": 8 } };
-  const mockView = () => (sessionStorage.setItem("gy-mock", JSON.stringify({ ...mk, my: [...myGo], keys: myKeys })), { Q: 5, byArea: Object.fromEntries(Object.entries(mk.list).map(([a, [n, l]]) => [a, { n, demo: 0, latest: l, ok: n >= 5 }])), go: { ...mk.go }, recent: [] });
+  const mk = MOCK && JSON.parse(MS.getItem("gy-mock") || "null") || { list: { "건대입구역": [5, "24:00"], "성수카페거리": [3, "24:00"], "잠실새내역": [5, "01:00"] }, go: { "건대입구역": 23, "성수카페거리": 12, "잠실새내역": 8 } };
+  const mockView = () => (MS.setItem("gy-mock", JSON.stringify({ ...mk, my: [...myGo], keys: myKeys })), { Q: 5, byArea: Object.fromEntries(Object.entries(mk.list).map(([a, [n, l]]) => [a, { n, demo: 0, latest: l, ok: n >= 5 }])), go: { ...mk.go }, recent: [] });
   async function refreshOpens() {
     resv = loadResv();
-    if (MOCK) { try { const st = JSON.parse(sessionStorage.getItem("gy-mock") || "null"); if (st) { mk.list = st.list; mk.go = st.go; } } catch {} return setOpens(mockView()); }
+    if (MOCK) { try { const st = JSON.parse(MS.getItem("gy-mock") || "null"); if (st) { mk.list = st.list; mk.go = st.go; } } catch {} return setOpens(mockView()); }
     try { setOpens(await getJSON(`${api()}/api/open`, 5000)); } catch {}
   }
   function setOpens(j) {
@@ -410,11 +413,11 @@ async function main() {
   // 서비스 골목: 열리면 🌙, 모으는 중이면 ⏳(혼잡도 색과 헷갈리지 않게)
   const emo = (area) => (opens.byArea[area]?.ok ? "🌙" : OWNERS.some((o) => o.area === area) ? "⏳" : CONGEST[liveOf(area)?.congest] || "⚪");
   const RKEY = MOCK ? "gy-resv-mock" : "gy-resv";
-  const loadResv = () => { try { const j = JSON.parse((MOCK ? sessionStorage : localStorage).getItem(RKEY) || "null"); return j && j.date === kst() ? j.list : []; } catch { return []; } };
-  if (MOCK && !sessionStorage.getItem(RKEY)) sessionStorage.setItem(RKEY, JSON.stringify({ date: kst(), list: [{ id: "demo1", area: "건대입구역", shop: "건대 감자탕", time: "22:00", people: 2 }] }));
+  const loadResv = () => { try { const j = JSON.parse(localStorage.getItem(RKEY) || "null"); return j && j.date === kst() ? j.list : []; } catch { return []; } };
+  if (MOCK && !localStorage.getItem(RKEY)) localStorage.setItem(RKEY, JSON.stringify({ date: kst(), list: [{ id: "demo1", area: "건대입구역", shop: "건대 감자탕", time: "22:00", people: 2 }] }));
   let resv = loadResv();
   let openAlley = null, lateSig = "", sheet = null;
-  const saveResv = () => { try { (MOCK ? sessionStorage : localStorage).setItem(RKEY, JSON.stringify({ date: kst(), list: resv })); } catch {} };
+  const saveResv = () => { try { localStorage.setItem(RKEY, JSON.stringify({ date: kst(), list: resv })); } catch {} };
   const ownerShopOf = (area) => { const k = OM?.areas[area]?.inds?.[ind]?.name || "한식"; return (SHOPS[area].find((x) => x[1] === k) || SHOPS[area][0])[0]; };
   // 약속한 가게: 사장님이 약속했으면 그 가게부터, 나머지는 목록 순서대로 n곳
   const joinedOf = (area) => { const n = opens.byArea[area]?.n || 0, own = myKeys[area] ? ownerShopOf(area) : null; const order = own ? [own, ...SHOPS[area].map((x) => x[0]).filter((x) => x !== own)] : SHOPS[area].map((x) => x[0]); return new Set(order.slice(0, n)); };
@@ -446,8 +449,8 @@ async function main() {
       <div class="crowd">${others.map((x) => `<button type="button" data-place="${x.area}">${dot(x.congest)}${x.area.replace(/ 관광특구| 신경제 중심지|거리$/g, "")}</button>`).join("")}</div>
       <p class="t-legend">${dot("여유")}여유 ${dot("보통")}보통 ${dot("약간 붐빔")}약간 붐빔 ${dot("붐빔")}붐빔</p>
       ${offline ? `<p class="t-fine">지금은 집계 서버에 닿지 않아요. 다시 연결되면 반영돼요.</p>` : ""}
-      <p class="t-fine">가게 이름과 할인은 시범 운영을 위한 예시예요.</p>
-      <div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="사장님 앱 QR 코드" width="112" height="112" /><div><b>사장님 앱</b><p>같이 열기 약속이 5곳 모이면 이 지도에 골목이 켜져요.</p></div></div>`;
+      ${TOSS ? `<p class="t-fine">가게 이름과 할인은 시범 운영을 위한 예시예요.</p>` : ""}
+      ${APP ? "" : `<div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="사장님 앱 QR 코드" width="112" height="112" /><div><b>사장님 앱</b><p>같이 열기 약속이 5곳 모이면 이 지도에 골목이 켜져요.</p></div></div>`}`;
     el.querySelectorAll("[data-alley]").forEach((b) => { b.onclick = () => { const ar = b.dataset.alley; openAlley = openAlley === ar ? null : ar; const o = OWNERS.find((x) => x.area === ar); if (openAlley) fly({ center: o.ll, zoom: 14.2, pitch: 58 }); drawLate(); }; });
     el.querySelectorAll("[data-place]").forEach((b) => { b.onclick = () => fly({ center: PLACE_LL[b.dataset.place], zoom: 13.6, pitch: 50 }); });
     el.querySelectorAll("[data-resv]").forEach((b) => { b.onclick = () => { const [ar, nm] = b.dataset.resv.split("|"); openSheet(ar, nm); }; });
@@ -523,7 +526,7 @@ async function main() {
     const head = f22 ? `오늘 밤 ${hr(f22)}시, ${o.label}에 <span class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</span>이 예상돼요` : `오늘 밤에도 ${o.label}에는 사람이 많을 것으로 예상돼요`;
     const ev = events.filter((e) => e.area === o.area && e.end).sort((a, b) => a.km - b.km).slice(0, 2);
     const key = myKeys[o.area], done = !!key, a = opens.byArea[o.area], n = a?.n || 0, g = opens.go?.[o.area] || 0, ok = !!a?.ok;
-    const quorum = `<div class="quorum"><div class="qhead"><span>이웃 가게 <b>${n}곳</b>이 함께해요 · 예약 손님 <b class="g">${g}명</b></span><b>${n}/${Qn()}</b></div>${qbar(n)}${a?.demo ? `<small>시연 이웃 ${a.demo}곳 포함</small>` : ""}</div>`;
+    const quorum = `<div class="quorum"><div class="qhead"><span>이웃 가게 <b>${n}곳</b>이 함께해요 · 예약 손님 <b class="g">${g}명</b></span><b>${n}/${Qn()}</b></div>${qbar(n)}</div>`;
     const shop = ownerShopOf(o.area), mineR = resv.filter((r) => r.shop === shop), people = mineR.reduce((s2, r) => s2 + r.people, 0);
     $("ownerBody").innerHTML = `
       <div class="phone reveal is-visible"><div class="screen">
@@ -533,8 +536,8 @@ async function main() {
           ${done ? `<div class="o-big"><span class="pill ${ok ? "on" : ""}">${ok ? "확정" : "약속함"}</span><b>${ok ? `오늘 ${hm(a.latest)}까지<br />골목이 함께 열어요` : `${Qn() - n}곳만 더 모이면<br />함께 열어요`}</b></div>
             ${quorum}
             <div class="o-resv"><h5>우리 가게 오늘 밤 예약</h5>${mineR.length ? mineR.map((r) => `<p><b>${hm(r.time)}</b> ${r.people}명 · ${COUPON}% 할인</p>`).join("") : `<p class="none">아직 없어요. 골목 전체로는 ${g}명이 예약했어요.</p>`}${people ? `<small>예약 손님 ${people}명</small>` : ""}</div>
-            ${ok || TOSS ? "" : `<button class="btn ghost" type="button" id="ownerFill">시연: 이웃 가게 약속 채우기</button>`}
-            <a class="cta" href="${APP ? `?app=citizen${MOCK ? "&mock=1" : ""}` : "#late"}">손님 화면에서 보기</a><button class="cta2" type="button" id="ownerCancel">약속 취소</button>`
+            ${ok || TOSS || APP ? "" : `<button class="btn ghost" type="button" id="ownerFill">이웃 가게 약속 채워 보기</button>`}
+            ${APP ? "" : `<a class="cta" href="#late">시민 화면에서 보기</a>`}<button class="cta2" type="button" id="ownerCancel">약속 취소</button>`
           : `<div class="inds">${Object.entries(om).map(([c, x]) => `<button type="button" data-ind="${c}" class="${c === ind ? "on" : ""}">${x.name}</button>`).join("")}</div>
             <div class="o-money ${worth ? "go" : ""}"><small>한 시간 더 열면 예상 매출</small><b>${m ? `+${man(hourW)}` : "—"}</b><span><i class="pill ${worth ? "go" : ""}">${worth ? "열 만해요" : "쉬어도 돼요"}</i>아르바이트 1시간 ${man(wage)}</span></div>
             <details class="crit" ${critOpen ? "open" : ""}><summary>내 기준 · 시급 ${wage.toLocaleString()}원의 ${crit.mult}배 넘으면 열기</summary>
@@ -556,7 +559,7 @@ async function main() {
               <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없어요</span>`}</div>
             </details>`}
         </div>
-        ${TOSS ? "" : `<p class="fine">시연 화면입니다. 실제로는 상인회 단위로 알림이 갑니다.</p>`}
+        
       </div></div>`;
     const B = $("ownerBody");
     B.querySelectorAll(".seg button").forEach((b) => { b.onclick = () => { ownerArea = b.dataset.area; drawOwner(); flyOwner(); }; });
@@ -582,7 +585,15 @@ async function main() {
     if (MOCK) {
       const e = mk.list[o.area] || [0, until]; mk.list[o.area] = [fill ? 5 : Math.min(5, e[0] + 1), fill ? myKeys[o.area].until : until];
       if (!fill) myKeys[o.area] = { key: "mock", until };
-      setOpens(mockView()); drawOwner(); if (mk.list[o.area][0] >= 5) tweenTo(23.5, 2.6); return;
+      setOpens(mockView()); drawOwner(); if (mk.list[o.area][0] >= 5) { tweenTo(23.5, 2.6); return; }
+      const join = () => {
+        if (!myKeys[o.area]) return;
+        const c = mk.list[o.area]; if (!c || c[0] >= 5) return;
+        c[0] += 1; setOpens(mockView()); drawOwner();
+        toast(`${[...joinedOf(o.area)].pop()} 사장님도 함께 열어요`);
+        if (c[0] >= 5) { setTimeout(() => toast("5곳이 모였어요. 오늘 밤 골목이 함께 열려요"), 1400); tweenTo(23.5, 2.6); } else setTimeout(join, 2600);
+      };
+      setTimeout(join, 2200); return;
     }
     try {
       const u = fill ? myKeys[o.area].until : until;

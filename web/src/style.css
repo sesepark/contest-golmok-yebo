@@ -647,3 +647,19 @@ details.crit h6 { margin: 14px 0 6px; font-size: 13px; font-weight: 800; color: 
 .lucky small { color: #6b7684; opacity: 1; }
 .lk-tag { background: #efeaff; color: #6a4cf0; }
 .lucky > span.lk-tag { font-size: 13px; }
+.app .appbar .logo { cursor: default; }
+.appkind { margin-left: 6px; font-size: 13px; font-weight: 800; color: #3182f6; }
+.app .appbar { justify-content: flex-start; }
+/* PC: 지도는 왼쪽에 크게, 화면 내용은 오른쪽 한 열 */
+@media (min-width: 960px) {
+  .app .appbar { left: 24px; right: 24px; width: auto; transform: none; max-width: 1400px; margin: 0 auto; }
+  .app .layout { display: grid; grid-template-columns: minmax(0, 1fr) 480px; gap: 32px; max-width: 1400px; padding: 78px 24px 0; }
+  .app .stage-col { position: sticky; top: 78px; height: calc(100dvh - 98px); padding: 0; background: none; }
+  .app .stage { border-radius: 28px; }
+  .app .clock { left: 24px; top: 20px; } .app .clock .time { font-size: 48px; } .app .clock .band { font-size: 13px; }
+  .app .story { padding: 0 0 60px; }
+  .app .chapter.app-on { padding-top: 6px; }
+  .app .chapter.app-on h2 { font-size: 32px; }
+  .app .card { left: auto; right: max(24px, calc(50% - 676px)); width: 480px; }
+  .sheet { max-width: 480px; }
+}
