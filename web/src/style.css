@@ -646,3 +646,4 @@ details.crit h6 { margin: 14px 0 6px; font-size: 13px; font-weight: 800; color: 
 .lucky { background: #fff; color: #191f28; box-shadow: 0 6px 22px rgba(12, 36, 94, 0.07); }
 .lucky small { color: #6b7684; opacity: 1; }
 .lk-tag { background: #efeaff; color: #6a4cf0; }
+.lucky > span.lk-tag { font-size: 13px; }
