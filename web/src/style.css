@@ -1150,3 +1150,6 @@ html:not(.app) .chapter:not(.appch) { scroll-snap-align: start; }
 .top .team { color: var(--blue); }
 .brand .tm { color: var(--blue); font-weight: 800; }
 .intro-team b { color: #8fb0ff; }
+html:not(.app) { scroll-snap-type: y mandatory; }
+html:not(.app) .chapter:not(.appch) { scroll-snap-stop: always; }
+html:not(.app) .foot { scroll-snap-align: end; }
