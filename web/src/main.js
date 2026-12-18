@@ -35,8 +35,8 @@ if (APP) {
   ch.classList.add("app-on");
   ch.querySelector("h2").innerHTML = APP === "owner" ? "오늘 밤 예보" : "오늘 늦게 여는 골목";
   ch.querySelector(".lead").innerHTML = APP === "owner"
-    ? "오늘 밤 예상 인구와 근처 공연이 끝나는 시각을 보고, 같은 골목 5곳이 모이면 같이 연장하기로 약속하세요. 모이지 않으면 아무도 연장하지 않습니다."
-    : "가게 5곳이 모여 확정된 골목이 지도에 켜집니다. 모으는 중인 골목에는 <b>갈게요</b>를, 다른 골목은 지도에서 눌러 <b>여기 열어줘</b>를 남겨 주세요.";
+    ? "업종을 고르면 오늘 밤 한 시간 더 열 때의 예상 매출이 나옵니다. 같은 골목 5곳이 모이면 같이 열고, 모이지 않으면 아무도 연장하지 않습니다."
+    : "불 켜진 골목은 오늘 늦게까지 엽니다. 아직 모으는 골목은 <b>갈게요</b>를 누르면 열릴 가능성이 커집니다.";
 }
 
 const $ = (id) => document.getElementById(id);
@@ -265,7 +265,7 @@ async function main() {
 
   let h = START, playing = !calm, mode = "night", selected = null, last = performance.now(), frameNo = 0;
   let torch = null, torchUntil = 0, hands = false, flying = false, wish = {}, wishTotal = 0, pulseAt = {}, opened = new Set();
-  let ownerOk = false, ownerSig = "", opens = { Q: 5, total: 0, byArea: {}, go: {}, recent: [] }, events = [], ownerArea = OWNERS[0].area, until = "24:00", tween = null;
+  let OM = null, ind = "CS100001", ownerOk = false, ownerSig = "", opens = { Q: 5, total: 0, byArea: {}, go: {}, recent: [] }, events = [], ownerArea = OWNERS[0].area, until = "24:00", tween = null;
   const myKeys = (() => { try { return JSON.parse(sessionStorage.getItem("gy-open") || "{}"); } catch { return {}; } })();
   const ptr = { x: 0.5, y: 0.5 };
   const feats = D.geo.features.filter((f) => D.byId.has(f.properties.id));
@@ -379,17 +379,17 @@ async function main() {
     const soon = events.filter((e) => e.end && OWNERS.some((o) => o.area === e.area)).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 4);
     el.innerHTML = `
       <div class="latebox glass light">
-        <div class="lt-head"><b>${okN}</b><span>오늘 연장이 확정된 골목 · 가게 ${Qn()}곳이 모이면 확정</span></div>
+        <div class="lt-head"><b>${okN}</b><span>오늘 밤 늦게까지 여는 골목</span></div>
         <ul class="openlist">${OWNERS.map((o) => { const a = opens.byArea[o.area], g = opens.go?.[o.area] || 0, n = a?.n || 0;
-          return `<li data-area="${o.area}" class="${a?.ok ? "on" : ""}"><span class="dot"></span><span class="ol-main"><b>${o.label}</b><small>${a?.ok ? `골목 확정 · ${a.latest}까지` : `같이 열기 약속 ${n}/${Qn()}곳`} · 갈게요 ${g}명${a?.demo ? ` · 시연 ${a.demo}곳 포함` : ""}</small>${qbar(n)}</span><button type="button" class="gobtn" data-go="${o.area}" ${myGo.has(o.area) ? "disabled" : ""}>${myGo.has(o.area) ? "갈게요 ✓" : "갈게요"}</button></li>`; }).join("")}</ul>
-        <p class="fine">'갈게요'는 사장님 화면에 오늘 밤 올 손님 수로 보입니다. 실제 서비스에서는 서울 달빛상품권으로 미리 결제하고, 골목이 확정되지 않으면 전액 돌려받습니다.</p>
+          return `<li data-area="${o.area}" class="${a?.ok ? "on" : ""}"><span class="dot"></span><span class="ol-main"><b>${o.label}</b><small>${a?.ok ? `오늘 ${a.latest}까지 열어요` : `가게 ${Qn() - n}곳만 더 모이면 열려요`} · 갈게요 ${g}명${a?.demo ? ` · 시연 ${a.demo}곳 포함` : ""}</small>${qbar(n)}</span><button type="button" class="gobtn" data-go="${o.area}" ${myGo.has(o.area) ? "disabled" : ""}>${myGo.has(o.area) ? "갈게요 ✓" : "갈게요"}</button></li>`; }).join("")}</ul>
+        <p class="fine">갈 생각이 있으면 <b>갈게요</b>를 눌러 주세요. 사장님들이 오늘 밤 올 손님 수를 보고 같이 열기로 정합니다. 실제 서비스에서는 서울 달빛상품권으로 미리 결제하고, 골목이 열리지 않으면 전액 돌려받습니다.</p>
       </div>
       <div class="evbox glass light"><h4>공연·경기가 끝나면</h4>
-        ${soon.length ? `<ul>${soon.map((e) => { const o = OWNERS.find((x) => x.area === e.area), a = opens.byArea[e.area]; return `<li><b>${e.end}${e.guess ? "쯤" : ""}</b><span>${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 24)}<small>${e.place.slice(0, 16)} → ${o.label} ${a?.ok ? `확정 · ${a.latest}까지` : `${a?.n || 0}/${Qn()}곳 모으는 중`}</small></span></li>`; }).join("")}</ul>`
+        ${soon.length ? `<ul>${soon.map((e) => { const o = OWNERS.find((x) => x.area === e.area), a = opens.byArea[e.area]; return `<li><b>${e.end}${e.guess ? "쯤" : ""}</b><span>${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 24)}<small>${e.place.slice(0, 16)} 끝나고 → ${o.label} ${a?.ok ? `${a.latest}까지 열어요` : `${Qn() - (a?.n || 0)}곳만 더 모이면 열려요`}</small></span></li>`; }).join("")}</ul>`
           : `<p>오늘 세 골목 근처에 등록된 공연·행사는 없습니다.</p>`}
-        <p class="fine">공연이 끝나기 30분 전, 퇴장하는 관객에게 근처의 확정된 골목과 쿠폰을 보냅니다. 관객의 '갈게요'가 골목 정족수를 채웁니다.</p></div>
+        <p class="fine">공연이 끝나기 30분 전, 관객에게 근처에 문 연 골목과 쿠폰을 알려 드립니다.</p></div>
       <div class="wishbox glass light"><div class="total">${wishTotal.toLocaleString()}<small>표 · 여기 열어줘</small></div>
-        <p>${offline ? "지금은 집계 서버에 닿지 않습니다. 다시 연결되면 반영됩니다." : "다른 골목은 지도에서 누르고 <b>여기 열어줘</b>를 남겨 주세요. 표가 많은 골목부터 상인회에 같이 열기를 제안합니다."}</p></div>
+        <p>${offline ? "지금은 집계 서버에 닿지 않습니다. 다시 연결되면 반영됩니다." : "가고 싶은 골목이 닫혀 있나요? 지도에서 그 골목을 누르고 <b>여기 열어줘</b>를 남겨 주세요. 표가 많은 골목부터 상인회에 같이 열기를 제안합니다."}</p></div>
       ${top.length ? `<h4 class="sub">가장 많이 불린 골목</h4><ol class="rank">${top.map(([k, v], i) => { const d = D.byId.get(k); return `<li data-id="${k}"><span class="n">${i + 1}</span><span><b>${d.name}</b><small>${d.gu} · 밤 9시 이후 매출 ${pct(d.sShare[NIGHT], 1)}</small></span><span class="v">${v}<small>표</small></span></li>`; }).join("")}</ol>` : ""}
       <div class="qrcard glass light"><img src="${import.meta.env.BASE_URL}qr/owner.svg" alt="사장님 앱 QR 코드" width="112" height="112" /><div><b>휴대폰으로 직접 눌러 보세요</b><p>사장님 앱에서 같이 열기를 약속하고, 다섯 곳이 모이면 이 지도에 골목이 켜집니다.</p></div></div>`;
     el.querySelectorAll("li[data-id]").forEach((li) => { li.onclick = () => goTo(li.dataset.id); });
@@ -422,6 +422,7 @@ async function main() {
     try { live = await getJSON(`${api()}/api/live`, 5000); live.src = "서울시 실시간 도시데이터 예보"; }
     catch { try { const j = await getJSON(`${import.meta.env.BASE_URL}data/night-snapshot.json`); live = { areas: Object.entries(j.fcst || {}).map(([area, fcst]) => ({ area, fcst })), src: "저장해 둔 서울시 예보" }; } catch { live = { areas: [] }; } }
     try { events = (await getJSON(`${api()}/api/events`, 8000)).events || []; } catch { events = []; }
+    try { OM = await getJSON(`${import.meta.env.BASE_URL}data/owner.json`); } catch { OM = null; }
   }
   function drawOwner() {
     const o = OWNERS.find((x) => x.area === ownerArea), d = D.byId.get(o.id);
@@ -430,7 +431,11 @@ async function main() {
     const f22 = fc.find((f) => hr(f) === 22) || fc.find((f) => hr(f) >= 21 || hr(f) < 3), mx = Math.max(1, ...fc.map((f) => f.max));
     const eve = Math.max(0, ...fc.filter((f) => hr(f) >= 17 && hr(f) <= 20).map((f) => f.max), hr({ t: rec.pTime || "0000-00-00 00" }) >= 17 && hr({ t: rec.pTime || "0000-00-00 00" }) <= 20 ? rec.pMax || 0 : 0);
     const keep = f22 && eve ? f22.max / eve : null, night = d.sShare[NIGHT], avg = D.summary.salesShare[NIGHT];
-    const worth = keep != null ? keep >= 0.5 && night < avg : night < avg;
+    const DOWN = ["일", "월", "화", "수", "목", "금", "토"], dw = new Date(Date.now() + 9 * 3600e3).getUTCDay();
+    const om = OM?.areas[o.area]?.inds || {}; if (!om[ind]) ind = Object.keys(om)[0] || ind;
+    const m = om[ind], f = m ? m.dow[(dw + 6) % 7] : 1, hourW = m ? Math.round(m.nightHour * f) : null, dayW = m ? Math.round(m.day * f) : null, wage = OM?.wage || 10320;
+    const man = (v) => (v >= 1e4 ? `${(v / 1e4).toFixed(v >= 1e5 ? 0 : 1)}만 원` : `${Math.round(v / 1e3)}천 원`);
+    const worth = hourW != null ? hourW >= wage * 2 && (keep == null || keep >= 0.5) : keep != null ? keep >= 0.5 && night < avg : night < avg;
     const head = f22 ? `오늘 밤 ${hr(f22)}시, ${o.label}에 <span class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</span>이 예상됩니다` : `오늘 밤에도 ${o.label}에는 사람이 많을 것으로 예상됩니다`;
     const ev = events.filter((e) => e.area === o.area && e.end).sort((a, b) => a.km - b.km).slice(0, 2);
     const key = myKeys[o.area], done = !!key, a = opens.byArea[o.area], n = a?.n || 0, g = opens.go?.[o.area] || 0, ok = !!a?.ok;
@@ -441,11 +446,14 @@ async function main() {
         <div class="seg">${OWNERS.map((x) => `<button type="button" data-area="${x.area}" class="${x.area === o.area ? "on" : ""}">${x.label}<small>${x.sub}</small></button>`).join("")}</div>
         <div class="noti glass light ${done && ok ? "done" : ""}">
           <div class="from"><span class="lamp"></span>골목예보 · 오늘 밤 예보</div>
-          <h5>${done ? (ok ? `골목 연장 확정 · 오늘 ${a.latest}까지` : `약속했습니다 · ${n}/${Qn()}곳`) : head}</h5>
+          ${done ? "" : `<div class="inds">${Object.entries(om).map(([c, x]) => `<button type="button" data-ind="${c}" class="${c === ind ? "on" : ""}">${x.name}</button>`).join("")}</div>`}
+          <h5>${done ? (ok ? `골목 연장 확정 · 오늘 ${a.latest}까지` : `약속했습니다 · ${n}/${Qn()}곳`) : m ? `오늘 밤 한 시간 더 열면<br />매출 약 <span class="c-sales">${man(hourW)}</span>이 예상됩니다` : head}</h5>
           ${done ? (ok ? `<p>${o.label} 가게 ${n}곳이 같이 엽니다. 시민 앱 지도의 ${o.label}에 불이 켜졌고, 근처 공연 관객에게도 안내가 갑니다. 내일 아침, 오늘 밤 카드 결제가 지난주 같은 요일보다 얼마나 늘었는지 알려 드릴게요.</p>`
               : `<p>저녁 7시까지 ${Qn()}곳이 모이면 골목 전체 연장이 확정되고 시민 앱 지도에 켜집니다. 모이지 않으면 평소대로 닫으시면 됩니다.</p>`)
-            : `<p>${keep != null ? `밤 10시에도 저녁 인구의 <b class="c-people">${Math.round(keep * 100)}%</b> 수준이 예상됩니다. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐입니다(서울 평균 ${pct(avg, 1)}).</p>
-          <p class="verdict ${worth ? "go" : ""}">${worth ? "오늘은 한 시간 더 열어 볼 만한 밤입니다" : "오늘은 평소대로 닫아도 되는 밤입니다"}</p>`}
+            : `${m ? `<div class="money"><div><span>평소 ${DOWN[dw]}요일 하루 매출</span><b>${man(dayW)}</b></div><div class="hl"><span>밤 9시~자정 한 시간</span><b>${man(hourW)}</b></div><div><span>아르바이트 1명 한 시간</span><b>${man(wage)}</b></div></div>
+          <p class="basis">${o.label} ${m.name} 가게 ${m.stores}곳의 ${OM.quarter} 평균입니다(서울시 상권분석 추정매출 ÷ 점포 수, ${DOWN[dw]}요일 보정). 밤에 닫은 가게까지 나눈 값이라 실제보다 낮게 잡혔습니다.</p>` : ""}
+          <p>${f22 ? `오늘 밤 ${hr(f22)}시 ${o.label}에 <b class="c-people">${(f22.min / 1e4).toFixed(1)}만~${(f22.max / 1e4).toFixed(1)}만 명</b>이 예상됩니다${keep != null ? `(저녁의 ${Math.round(keep * 100)}%)` : ""}. ` : ""}이 골목 매출은 밤 9시 이후 <b class="c-gap">${pct(night, 1)}</b>뿐입니다(서울 평균 ${pct(avg, 1)}).</p>
+          <p class="verdict ${worth ? "go" : ""}">${worth ? "오늘은 한 시간 더 열어 볼 만한 밤입니다" : "오늘은 평소대로 닫아도 되는 밤입니다"}${m ? `<small>예상 매출이 인건비의 2배를 넘으면 '열어 볼 만한 밤'으로 봅니다</small>` : ""}</p>`}
           ${fc.length && !done ? `<div class="bars">${fc.slice(0, 10).map((f) => `<i class="${f22 && f.t === f22.t ? "now" : ""}" data-h="${hr(f)}시" style="height:${Math.max(8, (f.max / mx) * 100)}%"></i>`).join("")}</div>` : ""}
           <div class="ev">${ev.length ? ev.map((e) => `<span><b>${e.end}${e.guess ? "쯤" : ""}</b> ${e.title.replace(/^\[[^\]]+\]\s*/, "").slice(0, 26)} 끝남 · ${e.place.slice(0, 14)}</span>`).join("") : `<span>오늘 근처에 등록된 공연·행사는 없습니다</span>`}</div>
           ${quorum}
@@ -458,6 +466,7 @@ async function main() {
       </div></div>`;
     const B = $("ownerBody");
     B.querySelectorAll(".seg button").forEach((b) => { b.onclick = () => { ownerArea = b.dataset.area; drawOwner(); flyOwner(); }; });
+    B.querySelectorAll(".inds button").forEach((b) => { b.onclick = () => { ind = b.dataset.ind; drawOwner(); }; });
     B.querySelectorAll(".untl button").forEach((b) => { b.onclick = () => { until = b.dataset.u; drawOwner(); }; });
     if ($("ownerOpen")) $("ownerOpen").onclick = (e) => openShop(o, e.currentTarget);
     if ($("ownerFill")) $("ownerFill").onclick = (e) => openShop(o, e.currentTarget, key.key);
@@ -495,7 +504,7 @@ async function main() {
       for (const o of OWNERS) {
         const a = opens.byArea[o.area];
         if (mode === "owner" && o.area !== ownerArea && !a?.ok) continue;
-        pin(o.ll, `<b>${o.label}</b><small>${a?.ok ? `골목 확정 · ${a.latest}까지` : a ? `약속 ${a.n}/${Qn()}곳` : mode === "owner" ? "오늘 밤 예보" : "아직 없음"}</small>`, `tag ${a?.ok ? "lit" : ""}`, () => { if (APP === "citizen") return fly({ center: o.ll, zoom: 14.2, pitch: 58 }); ownerArea = o.area; if (APP) { drawOwner(); flyOwner(); } else location.hash = "#owner"; });
+        pin(o.ll, `<b>${o.label}</b><small>${a?.ok ? `${a.latest}까지 열어요` : mode === "owner" && !a ? "오늘 밤 예보" : `${Qn() - (a?.n || 0)}곳 더 모이면 열려요`}</small>`, `tag ${a?.ok ? "lit" : ""}`, () => { if (APP === "citizen") return fly({ center: o.ll, zoom: 14.2, pitch: 58 }); ownerArea = o.area; if (APP) { drawOwner(); flyOwner(); } else location.hash = "#owner"; });
       }
     }
   }

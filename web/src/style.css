@@ -488,3 +488,15 @@ html.app { scroll-padding-top: 0; }
 .evbox li > b { flex: none; min-width: 52px; font-size: 15px; font-weight: 900; color: var(--blue); font-variant-numeric: tabular-nums; }
 .evbox li small { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-500); }
 .evbox p { margin: 8px 0 0; font-size: 13px; color: var(--ink-600); }
+.inds { display: flex; gap: 6px; margin-top: 10px; }
+.inds button { flex: 1; min-height: 34px; border: 0; border-radius: 999px; background: rgba(12, 36, 94, 0.06); font: inherit; font-size: 13px; font-weight: 800; color: var(--ink-600); cursor: pointer; }
+.inds button.on { background: var(--navy-deep); color: #fff; }
+.money { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+.money div { padding: 9px 10px; border-radius: 12px; background: rgba(12, 36, 94, 0.05); }
+.money div.hl { background: #fff3df; }
+.money span { display: block; font-size: 10.5px; font-weight: 700; line-height: 1.35; color: var(--ink-500); }
+.money b { display: block; margin-top: 3px; font-size: 16px; font-weight: 900; letter-spacing: -0.04em; color: var(--ink-900); font-variant-numeric: tabular-nums; }
+.money div.hl b { color: #b35f00; }
+.noti p.basis { margin-top: 6px; font-size: 11px; line-height: 1.5; color: var(--ink-400); }
+.verdict small { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 600; opacity: 0.8; }
+.noti .verdict:has(small) { border-radius: 14px; }
