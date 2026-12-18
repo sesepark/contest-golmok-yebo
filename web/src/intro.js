@@ -21,7 +21,7 @@ export function runIntro(dataPromise, target) {
   let pts = null, done = false;
   // 시간은 화면이 실제로 그려진 만큼만 흐른다: 데이터가 오기 전에는 멈춰 있고(최대 6초),
   // 지도·데이터 준비로 화면이 잠깐 멈춰도 그 사이를 건너뛰지 않는다(한 번에 최대 50ms)
-  const DUR = 5200, tStart = performance.now();
+  const DUR = 6400, tStart = performance.now();
   let acc = 0, last = null;
   const keyP = document.getElementById("keyP"), keyS = document.getElementById("keyS");
   let aP = null, aS = null;
@@ -47,9 +47,13 @@ export function runIntro(dataPromise, target) {
     const t = acc / DUR, W = cv.width, H = cv.height;
     ctx.clearRect(0, 0, W, H);
     // 20:00 → 23:00. 처음 1초는 색 설명을 읽을 시간
-    const k = Math.min(1, Math.max(0, (t - 0.3) / 0.5)), e = k * k * (3 - 2 * k);
+    const k = Math.min(1, Math.max(0, (t - 0.25) / 0.45)), e = k * k * (3 - 2 * k);
+    // 마지막: 골목 몇 곳이 한 시간 더 불을 켠다
+    const k2 = Math.min(1, Math.max(0, (t - 0.74) / 0.14)), back = k2 * k2 * (3 - 2 * k2);
     const mins = 20 * 60 + Math.round(e * 180);
-    clock.textContent = `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60 - (mins % 10)).padStart(2, "0")}`;
+    const txt = back > 0 ? "24:00" : `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60 - (mins % 10)).padStart(2, "0")}`;
+    if (clock.textContent !== txt) clock.textContent = txt;
+    el.classList.toggle("plus", back > 0.3);
     if (pts) {
       const s = Math.min(W / 1.25, H / 0.95) * 0.9, ox = (W - s * 1.2) / 2, oy = (H - s * 0.86) / 2 + H * 0.02;
       const fadeIn = Math.min(1, t / 0.12);
@@ -62,7 +66,8 @@ export function runIntro(dataPromise, target) {
         ctx.beginPath(); ctx.arc(x, y, (2 + 9 * p.f) * dpr, 0, 6.283); ctx.fill();
         // 가게 불: 각자 실제 밤 비율까지 꺼진다(먼저 꺼지는 곳부터)
         const off = Math.min(1, Math.max(0, (e - p.r * 0.35) / 0.65));
-        const lit = (1 - off) + off * p.keep;
+        let lit = (1 - off) + off * p.keep;
+        if (p.r < 0.16) lit += (1 - lit) * back;
         const a = (0.35 + 0.65 * p.s) * fadeIn * lit;
         if (a > 0.02) { ctx.fillStyle = `rgba(255,170,70,${a})`; ctx.beginPath(); ctx.arc(x, y, (1.8 + 5 * p.s) * dpr, 0, 6.283); ctx.fill(); }
       }
@@ -104,9 +109,12 @@ export function runIntro(dataPromise, target) {
   document.getElementById("introSkip").onclick = skip;
   // 실수로 닿은 것에는 넘어가지 않는다: 1.2초가 지난 뒤의 탭이나 분명한 스크롤만
   const ready = () => performance.now() - tStart > 1200;
-  el.addEventListener("pointerdown", (e) => { if (e.target.id !== "introSkip" && ready()) skip(); });
-  addEventListener("keydown", function k(e) { if (["Escape", "Enter", " "].includes(e.key)) { skip(); removeEventListener("keydown", k); } });
   let wsum = 0;
-  addEventListener("wheel", function w(e) { if (!ready()) return; wsum += Math.abs(e.deltaY); if (wsum > 160) { skip(); removeEventListener("wheel", w); } }, { passive: true });
+  const onKey = (e) => { if (["Escape", "Enter", " "].includes(e.key)) skip(); };
+  const onWheel = (e) => { if (!ready()) return; wsum += Math.abs(e.deltaY); if (wsum > 160) skip(); };
+  el.addEventListener("pointerdown", (e) => { if (e.target.id !== "introSkip" && ready()) skip(); });
+  addEventListener("keydown", onKey);
+  addEventListener("wheel", onWheel, { passive: true });
+  p.then(() => { removeEventListener("keydown", onKey); removeEventListener("wheel", onWheel); });
   return p;
 }

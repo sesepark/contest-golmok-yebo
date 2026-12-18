@@ -4,12 +4,11 @@
 //   - GET  /api/history?area=   한 장소의 기록 (최근 36시간)
 //   - GET  /api/wish            "여기 열어줘" 집계
 //   - POST /api/wish            {id} 한 표 추가
-//   - GET  /api/open            오늘 "같이 열기"를 약속한 가게, 골목별 정족수(Q곳)와 시민 "갈게요" 수
-//   - POST /api/open            {area, until, fill?} 또는 {cancel: key}. {area, until, fill: 내 key} 는 시연용 이웃 가게로 정족수를 채운다(demo 표시, 취소하면 함께 지워짐)
-//   - POST /api/go              {area} 시민·관객 "갈게요" 한 명
-//   - GET  /api/events          오늘 시작하는 서울 문화행사(OA-15486)와 끝나는 시각(추정)
-//   - POST /api/survey          골목 불빛 조사 결과 저장
-//   - GET  /api/survey          저장된 조사 요약
+//   - GET  /api/open            오늘 늦게 열기로 한 가게(골목별), 시민의 '가고 싶어요'와 예약
+//   - POST /api/open            {area, shop, until} 사장님이 열기로 함 → {key}. {cancel: key} 취소. {area, shop, until, fill: 내 key} 는 시연용 이웃 가게(취소하면 함께 지워짐)
+//   - POST /api/want            {area} 시민 '가고 싶어요' 한 번
+//   - POST /api/resv            {area, shop, time, people} 예약 → {id}. {cancel: id} 취소
+//   - GET  /api/events          오늘 열리는 서울 문화행사(OA-15486), 좌표와 끝나는 시각(추정)
 // 서울시 API는 HTTP(8088)만 제공하므로 브라우저가 직접 부를 수 없어 서버가 대신 부른다.
 import http from "node:http";
 import fs from "node:fs";
@@ -96,27 +95,39 @@ for (const f of fs.readdirSync(DATA).filter((f) => /^live-\d{8}\.jsonl$/.test(f)
   }
 }
 
-// 사장님이 고르는 골목과 그 중심 좌표 (행사 거리를 잰다)
-const OWNER_AREAS = { "성수카페거리": [127.0534, 37.5426], "건대입구역": [127.0701, 37.5403], "잠실새내역": [127.0863, 37.5115] };
-const UNTIL = ["23:00", "24:00", "01:00", "02:00"];
+// 골목과 가게: 웹과 같은 data/alleys.json. 행사에서 가장 가까운 동네도 여기 중심점으로 잰다
+const ALLEYS = {}, HOODS = {};
+try {
+  const j = JSON.parse(fs.readFileSync(path.join(WEB, "data", "alleys.json"), "utf8"));
+  for (const h of j.hoods) HOODS[h.id] = h.ll;
+  for (const a of j.alleys) ALLEYS[a.id] = new Set(a.shops.map((x) => x[0]));
+} catch (e) { console.error("alleys.json 없음", e.message); }
+const UNTIL = ["22:00", "23:00", "24:00", "01:00", "02:00"];
+const TIMES = ["21:00", "22:00", "23:00", "24:00"];
 
-// 오늘 늦게까지 여는 가게. 날짜가 바뀌면 새 파일로 시작한다.
-let opens = { date: "", list: [], go: {} };
-const Q = 5; // 골목 정족수: 이만큼 약속하면 골목 전체 연장이 확정된다
+// 오늘 늦게 여는 가게, 가고 싶어요, 예약. 날짜가 바뀌면 새 파일로 시작한다.
+// 사장님은 각자 정하고, 한 골목에서 Q곳 이상 열면 그 골목이 '오늘 밤 여는 골목'이 된다(화면에서 판단)
+let opens = { date: "", list: [], want: {}, resv: [] };
+const Q = 5;
 const openFile = () => path.join(DATA, `open-${kst().slice(0, 10).replace(/-/g, "")}.json`);
 function todayOpens() {
   const d = kst().slice(0, 10);
-  if (opens.date !== d) { opens = { date: d, list: [], go: {} }; try { const j = JSON.parse(fs.readFileSync(openFile(), "utf8")); opens.list = j.list || []; opens.go = j.go || {}; } catch {} }
+  if (opens.date !== d) { opens = { date: d, list: [], want: {}, resv: [] }; try { const j = JSON.parse(fs.readFileSync(openFile(), "utf8")); opens.list = (j.list || []).filter((x) => x.shop); opens.want = j.want || {}; opens.resv = j.resv || []; } catch {} }
   return opens;
 }
-const openView = () => { const o = todayOpens(); const byArea = {};
-  for (const x of o.list) { const a = (byArea[x.area] ||= { n: 0, demo: 0, latest: "" }); a.n++; if (x.demo) a.demo++; if (UNTIL.indexOf(x.until) > UNTIL.indexOf(a.latest)) a.latest = x.until; }
-  for (const a of Object.values(byArea)) a.ok = a.n >= Q;
-  const real = o.list.filter((x) => !x.demo);
-  return { date: o.date, Q, total: o.list.length, real: real.length, byArea, go: o.go, goTotal: Object.values(o.go).reduce((a, b) => a + b, 0), recent: real.slice(-8).reverse().map(({ area, until, at }) => ({ area, until, at })) }; };
+// 파일 쓰기는 한곳에서 몰아서: 동시에 눌러도 겹쳐 쓰지 않고, 임시 파일에 쓴 뒤 바꿔 끼운다
+let openDirty = false;
+const touch = () => { openDirty = true; };
+setInterval(() => { if (!openDirty) return; openDirty = false; const f = openFile(), tmp = f + ".tmp"; try { fs.writeFileSync(tmp, JSON.stringify(opens)); fs.renameSync(tmp, f); } catch (e) { console.error("open 저장", e.message); } }, 1500);
+let viewCache = null;
+const openView = () => { if (viewCache && viewCache.date === kst().slice(0, 10)) return viewCache;
+  const o = todayOpens(), byArea = {};
+  for (const x of o.list) { const a = (byArea[x.area] ||= { shops: {}, latest: "" }); if (UNTIL.indexOf(x.until) > UNTIL.indexOf(a.shops[x.shop] || "")) a.shops[x.shop] = x.until; if (UNTIL.indexOf(x.until) > UNTIL.indexOf(a.latest)) a.latest = x.until; }
+  return (viewCache = { date: o.date, Q, byArea, want: o.want, resv: o.resv.map((r) => [r.area, r.shop, r.time, r.people]) }); };
+const changed = () => { viewCache = null; touch(); };
 
 // 오늘 시작하는 문화행사. PRO_TIME 이 자유 글이라 끝나는 시각은 추정한다.
-let events = { at: 0, list: [] };
+let events = { at: 0, list: [] }, eventsJob = null;
 function endOf(t) {
   t = String(t || "");
   const md = kst().slice(5, 10).split("-").map(Number), today = new RegExp(`(^|\\D)0?${md[0]}\\s*[./월]\\s*0?${md[1]}(\\D|$)`);
@@ -128,8 +139,12 @@ function endOf(t) {
   if (one) { const hh = (+one[1] + 2) % 24; return { end: `${String(hh).padStart(2, "0")}:${one[2]}`, guess: true }; }
   return null;
 }
-async function refreshEvents() {
-  if (!KEY || Date.now() - events.at < 3600_000) return;
+function refreshEvents() {
+  if (!KEY || Date.now() - events.at < 3600_000) return Promise.resolve();
+  // 캐시가 비었을 때 여러 명이 한꺼번에 와도 서울시 API는 한 번만 부른다
+  return (eventsJob ||= loadEvents().finally(() => { eventsJob = null; }));
+}
+async function loadEvents() {
   try {
     const d = kst().slice(0, 10);
     const r = await fetch(`http://openapi.seoul.go.kr:8088/${KEY}/json/culturalEventInfo/1/500/%20/%20/${d}`, { signal: AbortSignal.timeout(20000) });
@@ -137,10 +152,11 @@ async function refreshEvents() {
     const list = [];
     for (const e of rows) {
       const lat = +e.LAT, lon = +e.LOT; if (!lat || !lon) continue;
+      if (lat < 37.4 || lat > 37.72 || lon < 126.75 || lon > 127.2) continue;
       let best = null;
-      for (const [area, [x, y]] of Object.entries(OWNER_AREAS)) { const km = Math.hypot((lon - x) * 88.2, (lat - y) * 111); if (km <= 2.5 && (!best || km < best.km)) best = { area, km }; }
-      if (!best) continue;
-      list.push({ area: best.area, km: +best.km.toFixed(1), title: String(e.TITLE).slice(0, 60), place: String(e.PLACE).slice(0, 40), kind: e.CODENAME, time: String(e.PRO_TIME || "").slice(0, 80), ...(endOf(e.PRO_TIME) || {}) });
+      for (const [hood, [x, y]] of Object.entries(HOODS)) { const km = Math.hypot((lon - x) * 88.2, (lat - y) * 111); if (km <= 2.5 && (!best || km < best.km)) best = { hood, km }; }
+      list.push({ hood: best?.hood || null, km: best ? +best.km.toFixed(1) : null, ll: [+lon.toFixed(5), +lat.toFixed(5)], title: String(e.TITLE).slice(0, 60), place: String(e.PLACE).slice(0, 40), kind: e.CODENAME, free: e.IS_FREE === "무료", time: String(e.PRO_TIME || "").slice(0, 80), ...(endOf(e.PRO_TIME) || {}) });
+      if (list.length >= 400) break;
     }
     events = { at: Date.now(), date: d, total: rows.length, list };
   } catch (e) { console.log(kst(), "events", e.message); }
@@ -194,7 +210,7 @@ function body(req, limit = 400_000) {
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
-  const ip0 = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").toString().split(",")[0].trim();
+  const ip0 = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").toString().split(",").pop().trim();
   const ip = `${ip0}|${String(req.headers["x-gy-id"] || "").slice(0, 24)}`;
   try {
     if (req.method === "OPTIONS") return send(res, 204, {});
@@ -226,13 +242,22 @@ http.createServer(async (req, res) => {
       wish[id] = (wish[id] || 0) + 1; wishDirty = true;
       return send(res, 200, { id, count: wish[id], total: Object.values(wish).reduce((a, b) => a + b, 0) });
     }
-    if (u.pathname === "/api/go" && req.method === "POST") {
+    if (u.pathname === "/api/want" && req.method === "POST") {
       if (!allowed("g" + ip, 20, 60000) || !allowed("G" + ip0, 600, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
       const b = await body(req, 2000), o = todayOpens();
-      if (!OWNER_AREAS[b.area]) return send(res, 400, { error: "bad area" });
-      o.go[b.area] = (o.go[b.area] || 0) + 1;
-      fs.writeFile(openFile(), JSON.stringify(o), () => {});
+      if (!ALLEYS[b.area]) return send(res, 400, { error: "bad area" });
+      o.want[b.area] = (o.want[b.area] || 0) + 1; changed();
       return send(res, 200, openView());
+    }
+    if (u.pathname === "/api/resv" && req.method === "POST") {
+      if (!allowed("r" + ip, 20, 60000) || !allowed("R" + ip0, 600, 60000)) return send(res, 429, { error: "잠시 뒤에 다시 눌러 주세요" });
+      const b = await body(req, 2000), o = todayOpens();
+      if (b.cancel) { o.resv = o.resv.filter((r) => r.id !== String(b.cancel)); changed(); return send(res, 200, openView()); }
+      if (!ALLEYS[b.area]?.has(b.shop) || !TIMES.includes(b.time) || !(b.people >= 1 && b.people <= 8)) return send(res, 400, { error: "bad reservation" });
+      if (o.resv.length >= 3000) return send(res, 429, { error: "full" });
+      const id = Math.random().toString(36).slice(2, 10);
+      o.resv.push({ id, area: b.area, shop: b.shop, time: b.time, people: Math.round(b.people), at: kst().slice(11, 16) }); changed();
+      return send(res, 200, { id, ...openView() });
     }
     if (u.pathname === "/api/open" && req.method === "GET") return send(res, 200, openView());
     if (u.pathname === "/api/open" && req.method === "POST") {
@@ -240,36 +265,15 @@ http.createServer(async (req, res) => {
       const b = await body(req, 2000), o = todayOpens();
       if (b.cancel) { o.list = o.list.filter((x) => x.key !== String(b.cancel)); }
       else {
-        if (!OWNER_AREAS[b.area] || !UNTIL.includes(b.until)) return send(res, 400, { error: "bad area or time" });
-        if (o.list.length >= 2000) return send(res, 429, { error: "full" });
+        if (!ALLEYS[b.area]?.has(b.shop) || !UNTIL.includes(b.until)) return send(res, 400, { error: "bad area or time" });
+        if (o.list.length >= 3000) return send(res, 429, { error: "full" });
         var key = b.fill ? String(b.fill).slice(0, 12) : Math.random().toString(36).slice(2, 10), at = kst().slice(11, 16);
-        if (!b.fill) o.list.push({ key, area: b.area, until: b.until, at });
-        else { const have = o.list.filter((x) => x.area === b.area).length; for (let i = have; i < Q; i++) o.list.push({ key, area: b.area, until: b.until, at, demo: 1 }); }
+        o.list.push({ key, area: b.area, shop: b.shop, until: b.until, at, ...(b.fill ? { demo: 1 } : {}) });
       }
-      fs.writeFile(openFile(), JSON.stringify(o), () => {});
+      changed();
       return send(res, 200, { key, ...openView() });
     }
     if (u.pathname === "/api/events") { await refreshEvents(); return send(res, 200, { date: events.date, total: events.total, events: events.list }); }
-    if (u.pathname === "/api/survey" && req.method === "POST") {
-      if (!allowed("s" + ip, 20, 3600000)) return send(res, 429, { error: "too many" });
-      const b = await body(req);
-      const name = `survey-${kst().replace(/[-:+]/g, "").slice(0, 15)}-${Math.random().toString(36).slice(2, 6)}.json`;
-      fs.writeFileSync(path.join(DATA, name), JSON.stringify(b));
-      return send(res, 200, { ok: true, saved: name });
-    }
-    if (u.pathname === "/api/survey" && req.method === "GET") {
-      const out = [];
-      for (const f of fs.readdirSync(DATA).filter((f) => f.startsWith("survey-"))) {
-        try {
-          const j = JSON.parse(fs.readFileSync(path.join(DATA, f), "utf8"));
-          for (const p of j.passes || [j]) {
-            const taps = p.taps || [];
-            out.push({ file: f, alley: p.alley, startedAt: p.startedAt, endedAt: p.endedAt, total: taps.length, open: taps.filter((t) => t.state === "open").length });
-          }
-        } catch {}
-      }
-      return send(res, 200, { surveys: out });
-    }
     // 웹 화면: /owner = 사장님 앱, /citizen = 시민 앱, 나머지는 소개 페이지와 정적 파일
     if (req.method === "GET" && !u.pathname.startsWith("/api/")) {
       if (u.pathname === "/owner" || u.pathname === "/citizen") { res.writeHead(302, { location: `/?app=${u.pathname.slice(1)}` }); return res.end(); }
@@ -289,6 +293,6 @@ http.createServer(async (req, res) => {
   }
 }).listen(PORT, process.env.HOST || "127.0.0.1", () => console.log(kst(), `골목예보 서버 ${PORT}, 장소 ${AREAS.length}곳, 기록 폴더 ${DATA}`));
 
-poll();
-setInterval(poll, EVERY_MS);
+// 수집이 늦어져도 겹치지 않게: 한 바퀴가 끝난 뒤 다음 바퀴를 잡는다
+(async function loop() { const t = Date.now(); try { await poll(); } catch (e) { console.error(e); } setTimeout(loop, Math.max(30_000, EVERY_MS - (Date.now() - t))); })();
 refreshEvents();
